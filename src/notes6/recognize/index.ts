@@ -30,15 +30,17 @@
 import { FEATURES, RecognizeContext, encode } from './features';
 import { LABELS, Label, argmax, compile, forward } from './net';
 import { SPEC } from './weights';
-import { DetailedPrediction, DecisionSource, HybridOptions, SymbolicPrediction, fuseNeuroSymbolic } from './hybrid';
+import { DetailedPrediction, DecisionSource, HybridOptions, SymbolicPrediction, fuseNeuroSymbolic, recognizeHybridFast } from './hybrid';
 import { NeuralPrediction, neuralParameterSummary, predictNeural, tokenizeFormula } from './transformer';
 
 export type { RecognizeContext } from './features';
 export type { Label } from './net';
 export type { DetailedPrediction, DecisionSource, HybridOptions, SymbolicPrediction } from './hybrid';
 export type { NeuralPrediction } from './transformer';
+export type { ProbeResult } from './probe';
 export { LABELS } from './net';
 export { predictNeural, neuralParameterSummary, tokenizeFormula } from './transformer';
+export { probeFormula } from './probe';
 
 let compiled: ReturnType<typeof compile> | null = null;
 let act: Float32Array | null = null;
@@ -123,9 +125,9 @@ export function recognizeHybridDetailed(tex: string, ctx: RecognizeContext = {},
     return fuseNeuroSymbolic(tex, ctx, predictSymbolic, options);
 }
 
-/** Hybrid neuro-symbolic recognition returning just the predicted chart label. */
+/** Hybrid neuro-symbolic recognition returning just the predicted chart label (lazy fast-path). */
 export function recognizeHybrid(tex: string, ctx: RecognizeContext = {}, options?: HybridOptions): Label {
-    return recognizeHybridDetailed(tex, ctx, options).label;
+    return recognizeHybridFast(tex, ctx, predictSymbolic, options);
 }
 
 const memo = new Map<string, Label>();

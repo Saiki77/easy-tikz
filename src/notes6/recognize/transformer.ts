@@ -156,7 +156,7 @@ export function tokenizeFormula(tex: string): FormulaToken[] {
 
     for (let i = 0; i < s.length;) {
         const ch = s[i];
-        if (/\s/.test(ch)) { i++; continue; }
+        if (/\s/.test(ch) || ch === '&') { i++; continue; }
 
         if (ch === '\\') {
             if (s[i + 1] === '\\') { raw.push({ type: 'JOIN', raw: '\\\\' }); i += 2; continue; }
@@ -175,8 +175,13 @@ export function tokenizeFormula(tex: string): FormulaToken[] {
                 const endTag = `\\end{${envName}}`;
                 const endIdx = s.indexOf(endTag, j);
                 const body = endIdx >= 0 ? s.slice(j, endIdx) : s.slice(j);
-                i = endIdx >= 0 ? endIdx + endTag.length : s.length;
                 const cleanEnv = envName.replace(/\*$/, '');
+                // Preserve interior tokens of layout/alignment environments instead of dropping them
+                if (/^(?:aligned?|gathered?|split|equation|multline|flalign|eqnarray)$/.test(cleanEnv)) {
+                    i = j;
+                    continue;
+                }
+                i = endIdx >= 0 ? endIdx + endTag.length : s.length;
                 if (cleanEnv === 'cases') {
                     raw.push({ type: 'OP_FORBID', raw: 'cases' });
                 } else if (/^(?:[pbBvV]?matrix|smallmatrix|array)$/.test(cleanEnv)) {
@@ -666,7 +671,7 @@ setFFN(28, -3.5, [[Xd(23), 7.0], [Xd(25), 6.2]]);
 setFFN(29, -3.5, [[Xd(31), 7.2], [Xd(24), 7.2]]);
 setFFN(30, -7.2, [[Xd(9), 3.8], [Xd(22), 3.8], [Hd(1, 4), 3.8], [Hd(1, 5), 4.0], [Hd(1, 0), -5.0], [Xd(47), 1.8]]);
 setFFN(31, -10.8, [[Xd(8), 2.2], [Xd(45), 2.0], [Hd(0, 1), 4.2], [Hd(5, 1), 5.0], [Hd(3, 6), 1.8]]);
-setFFN(32, -8.0, [[Xd(8), 2.2], [Xd(45), 3.6], [Hd(1, 1), 3.8], [Hd(5, 1), 3.6]]);
+setFFN(32, -10.8, [[Xd(8), 2.2], [Xd(45), 3.2], [Hd(1, 1), 4.8], [Hd(5, 1), 3.4]]);
 setFFN(33, -3.5, [[Xd(33), 7.0]]);
 setFFN(34, -3.5, [[Xd(35), 6.5]]);
 setFFN(35, -3.5, [[Xd(36), 6.5]]);
@@ -707,7 +712,7 @@ setHid(1, -0.50, [[C(9), 1.9], [C(8), 1.3]]);
 setHid(2, 0.9, [[M(16), -1.3], [M(13), -1.0], [M(14), -1.1], [M(27), -1.6], [M(28), -1.4], [M(19), -1.5], [M(29), -1.6], [M(33), -1.6], [M(25), -1.7], [M(22), -1.3]]);
 setHid(3, -0.75, [[M(13), 1.5], [M(7), -1.6], [M(8), -1.6], [M(9), -1.4], [M(10), -1.4], [M(11), -1.3], [M(12), -1.4], [M(0), -1.6], [M(1), -1.6], [M(27), -1.6], [M(28), -1.6], [M(30), -1.6], [M(31), -1.6], [M(32), -1.6], [M(33), -1.6]]);
 
-setHid(4, -1.5, [[M(0), 1.7], [M(13), 1.2], [M(16), 0.75], [M(3), 0.65], [M(14), -1.6], [M(1), -1.6], [M(6), -1.4], [M(9), -1.2], [M(10), -1.1], [C(0), 0.6], [M(33), -4.2], [M(36), -1.8], [M(37), -1.8], [M(38), -1.5], [M(39), -1.7], [M(2), -2.5], [M(27), -1.5]]);
+setHid(4, -1.5, [[M(0), 2.2], [M(13), 1.2], [M(16), 0.75], [M(3), 0.65], [M(14), -1.6], [M(1), -1.6], [M(6), -1.4], [M(9), -1.2], [M(10), -1.1], [C(0), 0.6], [M(33), -4.2], [M(36), -1.8], [M(37), -1.8], [M(38), -1.5], [M(39), -1.7], [M(2), -2.5], [M(27), -1.5]]);
 setHid(5, -1.55, [[M(4), 1.75], [M(7), 1.1], [M(13), 0.9], [M(16), 0.65], [M(3), 0.6], [M(14), -1.6], [M(33), -2.4], [M(36), -1.8], [M(37), -1.8], [M(38), -1.5], [M(39), -1.6], [M(2), -2.2], [M(27), -1.5]]);
 setHid(6, -1.55, [[M(7), 1.1], [M(11), 0.55], [M(15), 1.3], [M(3), 0.5], [M(13), -1.8], [M(14), -1.8], [M(8), -1.4], [M(9), -1.3], [M(36), -1.8], [M(37), -1.8], [M(38), -1.6], [M(27), -1.6], [M(28), -1.4], [M(17), -1.7], [M(19), -1.7], [M(20), -1.5], [M(33), -1.7], [C(9), -1.9]]);
 setHid(7, -1.75, [[M(0), 1.3], [M(9), 1.0], [M(13), 1.0], [C(0), 1.5], [M(3), 1.0], [M(36), -1.8], [M(37), -1.8], [M(2), -2.0]]);
@@ -773,8 +778,24 @@ setOut('sum',       -0.25, [[29, 2.9]]);
 setOut('domain',    -0.30, [[30, 2.85], [31, 2.95]]);
 setOut('vector',    -0.25, [[32, 2.75], [33, 2.8]]);
 
+const MAX_NEURAL_TEX_CHARS = 600;
+const MAX_NEURAL_TOKENS = 96;
+
 export function predictNeural(tex: string, ctx: RecognizeContext = {}, temperature = 0.85): NeuralPrediction {
-    const tokens = tokenizeFormula(tex);
+    if (!tex || tex.length > MAX_NEURAL_TEX_CHARS) {
+        const logits = new Float32Array(N_LABELS);
+        logits[0] = 5.0;
+        const probs = Float32Array.from(logits);
+        softmaxInPlace(probs, N_LABELS, temperature);
+        return {
+            label: 'none', probs, logits, confidence: probs[0], entropy: 0,
+            runnerUp: { label: 'function', prob: probs[1] },
+            stats: { tokens: 0, hiddenActivations: 0, nonBinaryActivations: 0 },
+        };
+    }
+
+    const allTokens = tokenizeFormula(tex);
+    const tokens = allTokens.length > MAX_NEURAL_TOKENS ? allTokens.slice(0, MAX_NEURAL_TOKENS) : allTokens;
     const L = tokens.length;
 
     if (L === 0) {
