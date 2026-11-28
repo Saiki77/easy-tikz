@@ -30,10 +30,15 @@
 import { FEATURES, RecognizeContext, encode } from './features';
 import { LABELS, Label, argmax, compile, forward } from './net';
 import { SPEC } from './weights';
+import { DetailedPrediction, DecisionSource, HybridOptions, SymbolicPrediction, fuseNeuroSymbolic } from './hybrid';
+import { NeuralPrediction, neuralParameterSummary, predictNeural, tokenizeFormula } from './transformer';
 
 export type { RecognizeContext } from './features';
 export type { Label } from './net';
+export type { DetailedPrediction, DecisionSource, HybridOptions, SymbolicPrediction } from './hybrid';
+export type { NeuralPrediction } from './transformer';
 export { LABELS } from './net';
+export { predictNeural, neuralParameterSummary, tokenizeFormula } from './transformer';
 
 let compiled: ReturnType<typeof compile> | null = null;
 let act: Float32Array | null = null;
@@ -78,12 +83,53 @@ export function respell(tex: string): string {
     return /\^\s*\{?\s*[([]/.test(out) ? tex : out;
 }
 
+/**
+ * Symbolic Round 4 prediction exposing the raw 20-class score vector and
+ * matched clause index (used by the hybrid neuro-symbolic arbiter).
+ */
+export function predictSymbolic(tex: string, ctx: RecognizeContext = {}): SymbolicPrediction {
+    compiled ??= compile(SPEC, FEATURES);
+    act ??= new Float32Array(compiled.size);
+    const cleaned = respell(tex);
+    let parts: Float32Array[];
+    try {
+        parts = encode(cleaned, ctx);
+    } catch {
+        const scores = new Float32Array(LABELS.length);
+        scores[0] = 1;
+        return { label: 'none', scores, parts: 0, matchedPart: -1 };
+    }
+    let lastScores = new Float32Array(LABELS.length);
+    for (let i = 0; i < parts.length; i++) {
+        const raw = forward(compiled, parts[i], act);
+        lastScores = Float32Array.from(raw);
+        const label = argmax(lastScores);
+        if (label !== 0) return { label: LABELS[label], scores: lastScores, parts: parts.length, matchedPart: i };
+    }
+    return { label: 'none', scores: lastScores, parts: parts.length, matchedPart: -1 };
+}
+
 /** The card of a formula (the network's label after the plugin's respelling): none, or a card kind. */
 export function recognize(tex: string, ctx: RecognizeContext = {}): Label {
     return designedLabel(respell(tex), ctx);
 }
 
+/**
+ * Hybrid neuro-symbolic recognition fusing FormulaTransformer v2 with the
+ * Round 4 symbolic circuit and domain-general semantic guards, returning full
+ * calibrated probabilities, Shannon entropy, runner-up, and provenance.
+ */
+export function recognizeHybridDetailed(tex: string, ctx: RecognizeContext = {}, options?: HybridOptions): DetailedPrediction {
+    return fuseNeuroSymbolic(tex, ctx, predictSymbolic, options);
+}
+
+/** Hybrid neuro-symbolic recognition returning just the predicted chart label. */
+export function recognizeHybrid(tex: string, ctx: RecognizeContext = {}, options?: HybridOptions): Label {
+    return recognizeHybridDetailed(tex, ctx, options).label;
+}
+
 const memo = new Map<string, Label>();
+const hybridMemo = new Map<string, Label>();
 
 /**
  * recognize(), remembered per formula and what is around it (a note's
@@ -97,5 +143,16 @@ export function recognizeCached(tex: string, ctx: RecognizeContext, key: string)
     const label = recognize(tex, ctx);
     if (memo.size > 4000) memo.clear();
     memo.set(k, label);
+    return label;
+}
+
+/** Cached hybrid neuro-symbolic recognizer used by Smart hover & dotted math marks. */
+export function recognizeHybridCached(tex: string, ctx: RecognizeContext, key: string): Label {
+    const k = `${key}\u0000${ctx.note ?? ''}\u0000${ctx.context ?? ''}\u0000${tex}`;
+    const hit = hybridMemo.get(k);
+    if (hit !== undefined) return hit;
+    const label = recognizeHybrid(tex, ctx);
+    if (hybridMemo.size > 4000) hybridMemo.clear();
+    hybridMemo.set(k, label);
     return label;
 }

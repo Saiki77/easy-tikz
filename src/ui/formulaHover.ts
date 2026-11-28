@@ -44,7 +44,7 @@ import { LinearHoverCard, LinearHoverKind, linearHoverCard, linearHoverKind, not
 // 6.0 E: recurrences, sums and functions of z (src/iterate/hover.ts).
 import { IterateHoverCard, IterateHoverKind, iterateHoverCard } from '../iterate/hover';
 // 6.2: formula recognition, the network that decides which card a formula opens (src/notes6/recognize).
-import { recognizeCached } from '../notes6/recognize';
+import { recognizeHybridCached } from '../notes6/recognize';
 import { NoteContext, formulaContext, noteFacts, noteVectors } from '../notes6/recognize/context';
 import { definedFunctions, groupOf, noteDomains } from '../notes6/recognize/adapt';
 import { ChartCard, RecognitionMode, chartCard, rulesMark, smartChart, smartIterate, smartLinear, smartMark, smartNotes6, smartVector } from '../notes6/recognize/decide';
@@ -502,7 +502,7 @@ export class FormulaHover {
     private openSmart(at: Place, found: Found, byRow: boolean, rows: string[]) {
         const { math, pick } = at;
         const tex = pick !== undefined ? rows[pick] : found.tex;
-        const label = recognizeCached(tex, found.ctx ?? {}, found.ctx?.key ?? '');
+        const label = recognizeHybridCached(tex, found.ctx ?? {}, found.ctx?.key ?? '');
         const fallBack = () => this.openRules(at, found, byRow, rows);
         switch (groupOf(label)) {
             case null:
@@ -1045,7 +1045,7 @@ function markMath(math: HTMLElement, tex: string | null, ctx: NoteContext | unde
         return;
     }
     const functions = mode === 'rules' ? undefined : definedFunctions(ctx?.defs); // 6.2.1
-    const has = (row: number | undefined, rowTex: string) => (mode === 'rules' ? rulesMark(tex, row, rowTex) : smartMark(tex, row, rowTex, recognizeCached(rowTex, ctx ?? {}, ctx?.key ?? ''), functions, ctx?.vectors));
+    const has = (row: number | undefined, rowTex: string) => (mode === 'rules' ? rulesMark(tex, row, rowTex) : smartMark(tex, row, rowTex, recognizeHybridCached(rowTex, ctx ?? {}, ctx?.key ?? ''), functions, ctx?.vectors));
     const rows = formulaRows(tex);
     const drawn = rows.length > 1 ? rowsOf(math) : [];
     if (rows.length > 1 && drawn.length === rows.length) {
