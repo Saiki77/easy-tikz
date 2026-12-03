@@ -1,4 +1,4 @@
-import { App, Editor, MarkdownPostProcessorContext, MarkdownPreviewRenderer, MarkdownRenderChild, MarkdownView, Notice, Platform, Plugin, PluginSettingTab, SettingDefinitionItem, SettingGroupItem, TFile, getLanguage, normalizePath, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownPostProcessorContext, MarkdownPreviewRenderer, MarkdownRenderChild, MarkdownView, Notice, Platform, Plugin, PluginSettingTab, SettingDefinitionItem, SettingGroupItem, TFile, getLanguage, normalizePath, setIcon } from 'obsidian';
 import { TikzModal } from './src/modal';
 import { SettingsManager } from './src/settings';
 import { SVGRenderer } from './src/renderer';
@@ -53,6 +53,14 @@ import { AskController, svgBoxOf } from './src/notes6/askHost';
 import { LongPress } from './src/notes6/press'; // 6.0 F1
 import { writeAnswerIntoBlock } from './src/notes6/liveAsk';
 import type { DrawnScene, RenderLayout } from './src/renderer';
+// 6.3: resize like a pane, charts as columns, rows under a chart
+import { ResizeHandles } from './src/columns/resize';
+import { ChartRows } from './src/columns/rowsView';
+import { ColumnChart, ReadingColumns, columnCharts, readingColumnsFor } from './src/columns/reading';
+import { Handle, MIN_TEXT_BESIDE, SizeNow, SizeStart, canvasOf, columnFits, isCorner, sizePatch } from './src/columns/size';
+import { placeColumnEnd } from './src/columns/text';
+import { liveColumns } from './src/columns/live';
+import { ROWS_KEY, rowsOf } from './src/text/rows';
 
 type FenceTag = 'easy-tikz' | 'tikz';
 type Align = 'left' | 'center' | 'right';
@@ -219,10 +227,19 @@ function hashText(text: string): string {
  */
 function sourceKey(sourcePath: string, data: Record<string, unknown>): string {
     const chart: Record<string, unknown> = { ...data };
-    delete chart.displayWidth;
-    delete chart.displayAlign;
+    // 6.3: and the size a resize writes, and the rows under the chart.
+    for (const k of NOTE_KEYS) delete chart[k];
     return sourcePath + '\n' + hashText(JSON.stringify(chart));
 }
+
+/** Fields the note's own controls write (width, alignment, size, rows): a block that changed only in them keeps its sliders. */
+const NOTE_KEYS = ['displayWidth', 'displayAlign', 'size_x_cm', 'size_y_cm', 'previewSize', ROWS_KEY];
+
+/** 6.3: a resize handle focused when its block was written, to focus again in the chart drawn from the new block. */
+let focusAfterWrite: { key: string; handle: Handle; at: number } | null = null;
+
+/** 6.3: the side of a chart's column when it was laid out last, so the chart drawn again after a write starts as a column. */
+const columnMemory = new Map<string, 'left' | 'right'>();
 
 /** The fenced block exactly as the note stores it (trailing whitespace of the body dropped). */
 function blockText(fenceTag: FenceTag, body: string): string {
@@ -945,8 +962,16 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
     syncLiveCharts(update = true) {
         this.editorExtensions.length = 0;
         if (this.data.liveChart !== false) this.editorExtensions.push(editingCharts(this.liveHost()));
+        // 6.3: charts as columns in Live Preview (the setting is read on every layout).
+        this.editorExtensions.push(this.columnsExtension);
         if (update) this.app.workspace.updateOptions();
     }
+
+    /** 6.3: the Live Preview column layout, made once so every editor keeps it while other extensions change. */
+    private readonly columnsExtension: Extension = liveColumns({
+        enabled: () => this.columnsOn(),
+        tags: () => new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']),
+    });
 
     private liveHost(): LiveHost {
         const tags: ReadonlySet<string> = new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']);
@@ -1102,17 +1127,16 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
 
     /**
      * Merge a display patch (width / alignment, or the sliders when Connect
-     * with others changes in the note) into the block and write the file. The markdown post-processor then re-renders the
-     * block from the new source; slider positions survive (see sourceKey).
-     * Returns the new block body, or null (after a Notice) when nothing
-     * was saved.
+     * with others changes in the note; 6.3: the size a resize writes, the rows
+     * under the chart) into the block and write the file once. A field patched
+     * to undefined is removed. `columnEnd` (6.3) places the `%% column end %%`
+     * line `columnEnd` lines below the block's closing fence, or removes it
+     * (null), in the same write. The markdown post-processor then re-renders
+     * the block from the new source; slider positions survive (see sourceKey).
+     * Returns the new block body, or null (after a Notice) when nothing was
+     * saved.
      */
-    async persistDisplayPatch(
-        sourcePath: string,
-        fenceTag: FenceTag,
-        source: string,
-        patch: Partial<{ displayWidth: number; displayAlign: Align; parameters: Parameter[] }>
-    ): Promise<string | null> {
+    async persistDisplayPatch(sourcePath: string, fenceTag: FenceTag, source: string, patch: Record<string, unknown>, columnEnd?: number | null): Promise<string | null> {
         const notFound = () => {
             new Notice(t('plugin.display.notFound'));
             return null;
@@ -1122,26 +1146,48 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         // Re-parse the source so the patch starts from exactly what the note holds.
         const block = readBlock(source);
         if (typeof block === 'string') return notFound();
+        const data: Record<string, unknown> = { ...block.data };
+        for (const [key, value] of Object.entries(patch)) {
+            if (value === undefined) delete data[key];
+            else data[key] = value;
+        }
         // A text block keeps its lines: only the display line changes or is added.
-        const body =
-            block.format === 'text'
-                ? writeChartText(source.replace(/\s+$/, ''), { ...block.data, ...patch })
-                : JSON.stringify({ ...block.data, ...patch }, null, 2);
+        const body = !Object.keys(patch).length ? source.replace(/\s+$/, '') : block.format === 'text' ? writeChartText(source.replace(/\s+$/, ''), data) : JSON.stringify(data, null, 2);
         const original = blockText(fenceTag, source);
         const updated = blockText(fenceTag, body);
+        const tags: ReadonlySet<string> = new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']);
         let found = false;
         try {
             await this.app.vault.process(file, (content) => {
                 // Index arithmetic, not String.replace: '$$' or "$'" in a label would be read as a replacement pattern.
                 const at = content.indexOf(original);
                 found = at >= 0;
-                return at < 0 ? content : content.slice(0, at) + updated + content.slice(at + original.length);
+                if (at < 0) return content;
+                const next = content.slice(0, at) + updated + content.slice(at + original.length);
+                if (columnEnd === undefined) return next;
+                // 6.3: the column end line, counted from the block's closing fence.
+                const close = content.slice(0, at).split('\n').length - 1 + updated.split('\n').length - 1;
+                return placeColumnEnd(next.split('\n'), close, columnEnd === null ? null : close + columnEnd, tags).join('\n');
             });
         } catch (e) {
             new Notice(t('plugin.display.saveFailed', { error: errorText(e) }));
             return null;
         }
         return found ? body : notFound();
+    }
+
+    /** 6.3: the setting Text beside narrow charts. */
+    columnsOn(): boolean {
+        return this.data.textBeside !== false;
+    }
+
+    /** 6.3: the setting Text beside narrow charts changed: every chart lays its column out again (or stands alone). */
+    relayColumns() {
+        for (const chart of liveCharts) {
+            if (chart.onPage()) chart.relayColumn();
+            else liveCharts.delete(chart);
+        }
+        this.app.workspace.updateOptions();
     }
 }
 
@@ -1238,6 +1284,20 @@ class InlineChart {
     // 6.0 B: Ask the curve under a block in Live Preview, and what the last full 2D drawing drew.
     private ask: AskController | null = null;
     private askDrawn: { layout: RenderLayout; drawn: DrawnScene; pixelScale: number } | null = null;
+    // 6.3
+    /** The resize handles on the chart's edges and corners. */
+    private resize: ResizeHandles | null = null;
+    /** The rows under the chart (`text below:`), and what their Markdown renders into. */
+    private rowsView: ChartRows | null = null;
+    private readonly component = new Component();
+    /** The column layout of the Reading view the chart is in (Live Preview lays columns out in src/columns/live.ts). */
+    private columns: ReadingColumns | null = null;
+    private readonly columnChart: ColumnChart;
+    /** Watches the block's width: the room in the note decides whether the chart may be a column. */
+    private sizeWatch: ResizeObserver | null = null;
+    /** During a resize: the box the draft frames draw for (the box is measured on full drawings only), and what to go back to. */
+    private resizeBox: { w: number; h: number } | null = null;
+    private resizeFrom: { x: unknown; y: unknown; preview: unknown; width: number } | null = null;
 
     constructor(
         plugin: EasyTikzPlugin,
@@ -1260,6 +1320,22 @@ class InlineChart {
         this.format = format;
         this.textProblems = problems.map((p) => ({ source: t('plugin.chart.textProblemAt', { line: p.line, column: p.column }), message: p.message, severity: 'error' }));
         this.key = sourceKey(sourcePath, data);
+        // 6.3: what the column layouts see of this chart.
+        this.columnChart = {
+            el,
+            wrapper: () => this.wrapper,
+            side: () => this.columnSide(),
+            chartTags: () => new Set(this.plugin.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']),
+            writeEnd: (rel) => void this.persist({}, rel),
+            close: () => void this.persist({ displayAlign: undefined }, null),
+            laid: (side) => {
+                if (side) columnMemory.set(this.key, side);
+                else columnMemory.delete(this.key);
+                if (this.el.hasClass('etz-col-on') === !!side) return;
+                this.el.toggleClass('etz-col-on', !!side);
+                this.syncPlus();
+            },
+        };
     }
 
     /** Before mount: the table above the block (5.0), whose opening fence is on line `line`. */
@@ -1311,8 +1387,12 @@ class InlineChart {
         });
 
         const align = this.data.displayAlign;
+        this.component.load(); // 6.3: owns what the rows' Markdown renders
         this.wrapper = this.el.createDiv({ cls: this.live ? 'etz-inline etz-inline-live' : 'etz-inline' });
         this.applyAlign(align === 'left' || align === 'right' ? align : 'center');
+        // 6.3: a chart that was a column before its block was written stays one from its first frame (the layout confirms it).
+        const wasColumn = this.live ? undefined : columnMemory.get(this.key);
+        if (wasColumn && wasColumn === align && this.plugin.columnsOn()) this.el.addClass('etz-col-host', `etz-col-host-${wasColumn}`);
         this.stage = this.wrapper.createDiv({ cls: 'etz-inline-stage' });
         this.box = this.stage.createDiv({ cls: 'tikz-rendered-chart etz-inline-box' });
         if (!this.live) {
@@ -1339,7 +1419,14 @@ class InlineChart {
 
         if (!this.live) this.buildHoverControls();
         this.buildStrip();
+        this.buildRows(); // 6.3
         this.player?.watch(); // 6.0 C
+        if (!this.live) {
+            // 6.3: the column layouts find the chart by its block element.
+            columnCharts.set(this.el, this.columnChart);
+            this.el.addClass('etz-chart-block');
+            this.watchColumn();
+        }
 
         liveCharts.add(this);
         this.syncNoteLinks();
@@ -1528,6 +1615,16 @@ class InlineChart {
     /** The block left the page: stop drawing, and keep only the picture's data for the block's next drawing. */
     unload() {
         this.ask?.dropPreview(); // 6.0 B
+        // 6.3
+        this.resize?.destroy();
+        this.rowsView?.destroy();
+        this.sizeWatch?.disconnect();
+        this.sizeWatch = null;
+        this.columns?.remove(this.columnChart);
+        this.columns = null;
+        this.component.unload();
+        // In Live Preview a column chart is drawn in the editor's layer, outside its block (src/columns/live.ts).
+        if (this.wrapper && this.wrapper.parentElement !== this.el) this.wrapper.remove();
         if (this.memory) {
             // Where the picture is now: mid-glide, the next drawing starts there; pop-ins under way carry on.
             if (this.shown) this.memory.state = this.shown;
@@ -1660,7 +1757,9 @@ class InlineChart {
     private render2D(config: RendererConfig, math: MathContext, quality: 'draft' | 'full', cache: SceneCache = this.cache): SceneIssue[] {
         this.ask?.dropPreview(); // 6.0 B
         // Grid cells in on-screen px: measured on full renders only, never per drag frame.
-        if ((quality === 'full' || !this.boxSize.w) && this.box.isConnected) {
+        // 6.3: during a resize, the box the frame is drawn for.
+        if (this.resizeBox) this.boxSize = this.resizeBox;
+        else if ((quality === 'full' || !this.boxSize.w) && this.box.isConnected) {
             this.boxSize = { w: this.box.clientWidth, h: this.box.clientHeight };
         }
         const pixelScale = fitPixelScale(this.boxSize.w, this.boxSize.h, config.width, config.height);
@@ -1980,6 +2079,8 @@ class InlineChart {
         this.links = [];
         this.resetButton = null;
         this.buildStrip();
+        // 6.3: the rows stay under the sliders.
+        if (this.rowsView) this.wrapper.appendChild(this.rowsView.el);
     }
 
     private setParam(index: number, value: number) {
@@ -2095,72 +2196,231 @@ class InlineChart {
     }
 
     /**
-     * Floating overlay controls on the chart: align buttons on the left,
-     * width slider along the bottom; both fade in on hover / focus via
-     * CSS. They are siblings of the box, not children, so the box's
-     * role=button has no interactive content. The width slider resizes
-     * live on input and writes `displayWidth` to the block on release
-     * (one file write per drag); align clicks save immediately. Their
+     * Floating overlay controls on the chart: align buttons on the left
+     * (they fade in on hover / focus via CSS) and, 6.3, the resize handles on
+     * the edges and corners (src/columns/resize.ts), which replace the width
+     * slider, and a + outside each side edge of a chart that stands alone
+     * ("Add column to the left / right"). They are siblings of the box, not
+     * children, so the box's role=button has no interactive content. Their
      * events stop here, so Live Preview does not move the cursor either.
      */
     private buildHoverControls() {
-        let align: Align = this.wrapper.hasClass('align-left') ? 'left' : this.wrapper.hasClass('align-right') ? 'right' : 'center';
-        let savedWidth = this.width;
-        /** Save the patch; on failure (a Notice says why) the chart goes back to what the note holds. */
-        const persist = (patch: Partial<{ displayWidth: number; displayAlign: Align }>) => {
-            void this.plugin.persistDisplayPatch(this.sourcePath, this.fenceTag, this.source, patch).then((body) => {
-                if (body !== null) {
-                    this.source = body;
-                    Object.assign(this.data, patch);
-                    if (patch.displayAlign) align = patch.displayAlign;
-                    if (patch.displayWidth !== undefined) savedWidth = patch.displayWidth;
-                    return;
-                }
-                if (patch.displayAlign) this.applyAlign(align);
-                if (patch.displayWidth !== undefined) {
-                    this.setWidth(savedWidth);
-                    syncRange();
-                }
-            });
-        };
         const stop = (e: Event) => e.stopPropagation();
-
         const alignBar = this.stage.createDiv({ cls: 'tikz-rendered-controls tikz-rendered-align' });
         const makeAlignBtn = (key: Align, icon: string, label: string) => {
             const btn = alignBar.createEl('button', { cls: 'tikz-rendered-btn', attr: { type: 'button', 'aria-label': label } });
             setIcon(btn, icon);
             btn.addEventListener('click', () => {
+                const was = this.align();
+                if (was === key) return;
                 this.applyAlign(key);
-                persist({ displayAlign: key });
+                this.relayColumn();
+                void this.persist({ displayAlign: key === 'center' ? undefined : key }).then((ok) => {
+                    if (ok) return;
+                    this.applyAlign(was);
+                    this.relayColumn();
+                });
             });
         };
         makeAlignBtn('left', 'align-left', t('plugin.chart.alignLeft'));
         makeAlignBtn('center', 'align-center', t('plugin.chart.alignCenter'));
         makeAlignBtn('right', 'align-right', t('plugin.chart.alignRight'));
+        for (const type of ['pointerdown', 'mousedown', 'click', 'keydown']) alignBar.addEventListener(type, stop);
 
-        const sizeBar = this.stage.createDiv({ cls: 'tikz-rendered-controls tikz-rendered-size' });
-        const slider = sizeBar.createEl('input', {
-            cls: 'tikz-rendered-slider',
-            type: 'range',
-            attr: { min: String(MIN_NOTE_WIDTH), step: '10', 'aria-label': t('plugin.chart.width') },
+        // 6.3: resize like a pane.
+        this.resize = new ResizeHandles({
+            stage: this.stage,
+            align: () => this.align(),
+            start: () => this.resizeStart(),
+            frame: (now, h) => this.resizeFrame(now, h),
+            commit: (start, now, h) => this.resizeCommit(start, now, h),
+            cancel: () => this.resizeBack(),
+            natural: () => this.naturalWidth(),
+            placement: (w, avail) => (!this.plugin.columnsOn() || this.align() === 'center' ? 'alone' : columnFits(this.align(), w, avail) ? 'beside' : 'tooWide'),
         });
-        // The note width is only known once the block is in the document,
-        // so the range is measured again when the slider is about to be used.
-        const syncRange = () => {
-            const available = this.wrapper.parentElement?.clientWidth || this.el.clientWidth || 0;
-            const max = available > 0 ? Math.max(400, Math.min(MAX_NOTE_WIDTH, Math.round(available))) : Math.max(700, this.width);
-            slider.max = String(max);
-            // A saved width wider than the note is shown at the width the chart really has.
-            slider.value = String(Math.min(this.width, max));
-        };
-        syncRange();
-        for (const bar of [alignBar, sizeBar]) {
-            for (const type of ['pointerdown', 'mousedown', 'click', 'keydown']) bar.addEventListener(type, stop);
+        // A handle that had the focus when the block was written has it again in the chart drawn from the new block.
+        const back = focusAfterWrite;
+        if (back && back.key === this.key && Date.now() - back.at < 5000) {
+            focusAfterWrite = null;
+            window.requestAnimationFrame(() => this.resize?.focus(back.handle));
         }
-        slider.addEventListener('pointerdown', syncRange);
-        slider.addEventListener('focus', syncRange);
-        slider.addEventListener('input', () => this.setWidth(parseInt(slider.value, 10)));
-        slider.addEventListener('change', () => persist({ displayWidth: this.width }));
+
+        // 6.3: + outside a side edge of a chart that stands alone: the text of the note beside it.
+        const plus = (side: 'left' | 'right') => {
+            const btn = this.stage.createEl('button', {
+                cls: ['etz-col-plus', `etz-col-plus-${side}`],
+                text: '+',
+                attr: { type: 'button', 'aria-label': t(side === 'left' ? 'plugin.columns.addLeft' : 'plugin.columns.addRight'), 'data-tooltip-position': side },
+            });
+            for (const type of ['pointerdown', 'mousedown', 'keydown']) btn.addEventListener(type, stop);
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Text on the left: the chart goes to the right, half the note wide.
+                const align: Align = side === 'left' ? 'right' : 'left';
+                const width = Math.max(MIN_NOTE_WIDTH, Math.round(this.available() / 2));
+                this.applyAlign(align);
+                this.setWidth(width);
+                this.relayColumn();
+                void this.persist({ displayAlign: align, displayWidth: width });
+            });
+        };
+        plus('left');
+        plus('right');
+        this.syncPlus();
+    }
+
+    /** The chart's alignment as shown. */
+    private align(): Align {
+        return this.wrapper.hasClass('align-left') ? 'left' : this.wrapper.hasClass('align-right') ? 'right' : 'center';
+    }
+
+    /** The width of the note where the chart is drawn (px). */
+    private available(): number {
+        return this.el.clientWidth || this.wrapper.parentElement?.clientWidth || 0;
+    }
+
+    /**
+     * 6.3: the side of the chart's column when it may be one now: the setting
+     * is on, the chart is aligned left or right, and the note leaves room for
+     * text beside it. Charts under a block being edited and in callouts never are.
+     */
+    private columnSide(): 'left' | 'right' | null {
+        if (this.live || !this.plugin.columnsOn() || !this.onPage()) return null;
+        const align = this.align();
+        if (align === 'center') return null;
+        const avail = this.available();
+        return avail > 0 && columnFits(align, this.wrapper.offsetWidth, avail) ? align : null;
+    }
+
+    /** 6.3: lay the chart's column out again (its alignment, its size or the setting changed). */
+    relayColumn() {
+        this.resize?.sync();
+        this.syncPlus();
+        this.wrapper.toggleClass('etz-col-fit', !!this.columnSide());
+        this.columns?.schedule();
+        if (!this.plugin.columnsOn() || this.align() === 'center') this.el.removeClass('etz-col-host', 'etz-col-host-left', 'etz-col-host-right');
+        // Live Preview: the editor's layout (src/columns/live.ts) looks at the charts again.
+        this.el.dispatchEvent(new CustomEvent('etz-columns', { bubbles: true }));
+    }
+
+    /** The + buttons: on a chart that stands alone, when the setting is on and half the note leaves room for text. */
+    private syncPlus() {
+        const show = this.plugin.columnsOn() && this.available() / 2 >= MIN_TEXT_BESIDE && !this.el.hasClass('etz-col-on');
+        this.stage.toggleClass('etz-col-addable', show);
+    }
+
+    /** 6.3: the block's width decides whether the chart may be a column; Reading view lays its columns out in src/columns/reading.ts. */
+    private watchColumn() {
+        const win = this.el.ownerDocument.defaultView ?? window;
+        this.sizeWatch = new win.ResizeObserver(() => {
+            if (!this.onPage()) return;
+            if (!this.columns) this.columns = readingColumnsFor(this.plugin.app, this.columnChart);
+            this.syncPlus();
+            this.wrapper.toggleClass('etz-col-fit', !!this.columnSide());
+            this.columns?.schedule();
+            // Live Preview: the editor's column layout looks again.
+            this.el.dispatchEvent(new CustomEvent('etz-columns', { bubbles: true }));
+        });
+        this.sizeWatch.observe(this.el);
+    }
+
+    /** 6.3: the rows under the chart (`text below:` in the block). */
+    private buildRows() {
+        const rows = rowsOf(this.data) ?? [];
+        if (this.live && !rows.length) return;
+        this.rowsView = new ChartRows(this.wrapper, {
+            app: this.plugin.app,
+            sourcePath: this.sourcePath,
+            component: this.component,
+            rows: () => rowsOf(this.data) ?? [],
+            save: (next) => void this.persist({ [ROWS_KEY]: next.length ? next : undefined }),
+            editable: !this.live,
+        });
+    }
+
+    /**
+     * 6.3: write a patch of the block's fields (undefined removes one) and,
+     * with `columnEnd`, the column end line, in one write. On failure a Notice
+     * says why and the result is false.
+     */
+    private async persist(patch: Record<string, unknown>, columnEnd?: number | null): Promise<boolean> {
+        const body = await this.plugin.persistDisplayPatch(this.sourcePath, this.fenceTag, this.source, patch, columnEnd);
+        if (body === null) return false;
+        this.source = body;
+        for (const [key, value] of Object.entries(patch)) {
+            if (value === undefined) delete this.data[key];
+            else this.data[key] = value;
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------ 6.3: resize
+
+    /** Where a resize starts: the paper, the canvas, the shown width and the room in the note. */
+    private resizeStart(): SizeStart | null {
+        if (!this.onPage() || !this.manager) return null;
+        this.stopGlide();
+        const canvas = this.manager.previewCanvas();
+        const paper = this.manager.paperSize();
+        const shownW = this.wrapper.getBoundingClientRect().width;
+        if (!(shownW > 0)) return null;
+        this.resizeFrom = { x: this.manager.getValue('size_x_cm'), y: this.manager.getValue('size_y_cm'), preview: this.manager.getValue('previewSize'), width: this.width };
+        return { wCm: paper.w, hCm: paper.h, canvasW: canvas.width, canvasH: canvas.height, shownW, avail: this.available(), align: this.align() };
+    }
+
+    /** A frame of a resize: the chart at its new width; after an edge, laid out again on its new paper (draft quality). */
+    private resizeFrame(now: SizeNow, h: Handle) {
+        this.setWidth(now.shownW);
+        if (!isCorner(h)) {
+            this.manager.setValue('size_x_cm', now.wCm);
+            this.manager.setValue('size_y_cm', now.hCm);
+            this.manager.setValue('previewSize', now.preview);
+            this.stepView = null;
+            const c = canvasOf(now.preview, now.wCm, now.hCm);
+            this.resizeBox = { w: now.shownW, h: (now.shownW * c.h) / c.w };
+            this.render('draft');
+        }
+        this.columns?.schedule();
+    }
+
+    /** The resize ended: a full drawing, then one write of what changed. */
+    private resizeCommit(start: SizeStart, now: SizeNow, h: Handle) {
+        this.resizeBox = null;
+        const from = this.resizeFrom;
+        this.resizeFrom = null;
+        this.render('full');
+        const patch = sizePatch(start, now, h, typeof this.data.displayWidth === 'number');
+        if (!Object.keys(patch).length) return;
+        const focused = this.stage.querySelector<HTMLElement>('.etz-resize-handle:focus');
+        const handle = focused?.getAttribute('data-etz-handle') as Handle | null;
+        if (handle) focusAfterWrite = { key: this.key, handle, at: Date.now() };
+        void this.persist(patch).then((ok) => {
+            if (ok) return;
+            this.resizeFrom = from;
+            this.resizeBack();
+        });
+    }
+
+    /** Escape, or the write failed: the chart as the block has it. */
+    private resizeBack() {
+        const from = this.resizeFrom;
+        this.resizeFrom = null;
+        this.resizeBox = null;
+        if (from) {
+            for (const [key, value] of [['size_x_cm', from.x], ['size_y_cm', from.y], ['previewSize', from.preview]] as const) this.manager.setValue(key, value);
+            this.stepView = null;
+            if (from.width) this.setWidth(from.width);
+        }
+        this.render('full');
+        this.columns?.schedule();
+    }
+
+    /** Double-click on a handle: the chart's natural width (the block's displayWidth goes). */
+    private naturalWidth() {
+        this.width = 0;
+        this.render('full');
+        this.columns?.schedule();
+        if (typeof this.data.displayWidth === 'number') void this.persist({ displayWidth: undefined });
     }
 }
 
@@ -2303,6 +2563,19 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 desc: t('plugin.settings.liveChart.desc'),
                 aliases: ['ライブプレビュー', '編集', 'リアルタイム'],
                 control: { type: 'toggle', key: 'liveChart', defaultValue: true },
+            },
+            {
+                // 6.3: charts in notes as columns.
+                type: 'group',
+                heading: t('plugin.settings.inNotes.heading'),
+                items: [
+                    {
+                        name: t('plugin.settings.textBeside.name'),
+                        desc: t('plugin.settings.textBeside.desc'),
+                        aliases: ['columns', 'column', 'wrap text', 'text wrap', 'side by side', 'beside', 'float', 'layout', 'align', 'resize', 'width', '段組み', '列', '横に並べる', '回り込み', 'テキスト', '配置'],
+                        control: { type: 'toggle', key: 'textBeside', defaultValue: true },
+                    },
+                ],
             },
             {
                 type: 'group',
@@ -2628,6 +2901,10 @@ class EasyTikzSettingTab extends PluginSettingTab {
             case 'liveChart':
                 this.plugin.data.liveChart = Boolean(value);
                 this.plugin.syncLiveCharts();
+                break;
+            case 'textBeside': // 6.3
+                this.plugin.data.textBeside = Boolean(value);
+                this.plugin.relayColumns();
                 break;
             case 'chartWordsWrite':
                 this.plugin.data.chartWords = { ...this.plugin.data.chartWords, write: value === 'builtin' ? 'builtin' : 'yours' };

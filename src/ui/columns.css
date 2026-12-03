@@ -1,0 +1,581 @@
+/* 6.3: charts in notes resize like panes, sit beside the note's text as
+   columns, and keep Markdown rows under them (src/columns). Handles sit on
+   the chart's edges, the + buttons outside them, so the two never compete. */
+
+.etz-inline {
+    position: relative;
+}
+
+/* ------------------------------------------------------- resize handles */
+
+.etz-resize-handle {
+    position: absolute;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    touch-action: none;
+    outline: none;
+}
+
+.etz-inline-stage:hover > .etz-resize-handle,
+.etz-inline-stage.etz-resizing > .etz-resize-handle,
+.etz-inline-stage > .etz-resize-handle:focus-visible {
+    opacity: 1;
+}
+
+.etz-inline-stage > .etz-resize-handle.tikz-hidden {
+    display: none;
+}
+
+.etz-resize-e,
+.etz-resize-w {
+    top: 12%;
+    bottom: 12%;
+    width: 14px;
+    cursor: ew-resize;
+}
+
+.etz-resize-e {
+    right: -7px;
+}
+
+.etz-resize-w {
+    left: -7px;
+}
+
+.etz-resize-s {
+    left: 14%;
+    right: 14%;
+    bottom: -7px;
+    height: 14px;
+    cursor: ns-resize;
+}
+
+.etz-resize-e::after,
+.etz-resize-w::after,
+.etz-resize-s::after {
+    content: '';
+    position: absolute;
+    border-radius: 4px;
+    background-color: var(--interactive-accent);
+}
+
+.etz-resize-e::after,
+.etz-resize-w::after {
+    left: 5px;
+    top: 50%;
+    width: 4px;
+    height: 38px;
+    margin-top: -19px;
+}
+
+.etz-resize-s::after {
+    top: 5px;
+    left: 50%;
+    height: 4px;
+    width: 38px;
+    margin-left: -19px;
+}
+
+.etz-resize-corner {
+    width: 16px;
+    height: 16px;
+}
+
+.etz-resize-corner::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background-color: var(--background-primary);
+    border: 2px solid var(--interactive-accent);
+}
+
+.etz-resize-nw {
+    left: -8px;
+    top: -8px;
+    cursor: nwse-resize;
+}
+
+.etz-resize-ne {
+    right: -8px;
+    top: -8px;
+    cursor: nesw-resize;
+}
+
+.etz-resize-sw {
+    left: -8px;
+    bottom: -8px;
+    cursor: nesw-resize;
+}
+
+.etz-resize-se {
+    right: -8px;
+    bottom: -8px;
+    cursor: nwse-resize;
+}
+
+.etz-resize-handle:focus-visible::after {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+}
+
+/* The readout during a resize: "9.8 × 7 cm · 56 % · text beside". */
+.etz-resize-readout {
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    z-index: 7;
+    transform: translateX(-50%);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.etz-inline-stage.etz-resizing > .etz-resize-readout {
+    opacity: 1;
+}
+
+/* The guide at half the note, where a width snaps. */
+.etz-resize-guide {
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    left: 100%;
+    width: 0;
+    z-index: 6;
+    border-left: 1px dashed var(--interactive-accent);
+    pointer-events: none;
+    opacity: 0;
+}
+
+.etz-resize-guide.is-left {
+    left: 0;
+}
+
+.etz-resize-guide.is-on {
+    opacity: 1;
+}
+
+.etz-resize-guide > span {
+    position: absolute;
+    top: -18px;
+    left: 4px;
+    color: var(--interactive-accent);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.etz-inline-stage.etz-resizing > .tikz-rendered-chart.etz-inline-box {
+    outline-color: var(--interactive-accent);
+}
+
+/* ------------------------------------------------- + Add column (sides) */
+
+button.etz-col-plus {
+    position: absolute;
+    top: 50%;
+    z-index: 6;
+    width: 22px;
+    height: 22px;
+    margin-top: -11px;
+    padding: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid var(--background-modifier-border);
+    background-color: var(--background-primary);
+    color: var(--text-muted);
+    box-shadow: var(--shadow-s);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+/* A bridge from the chart's edge to the +, so the pointer can reach it. */
+button.etz-col-plus::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    bottom: -6px;
+    width: 22px;
+}
+
+button.etz-col-plus-left {
+    left: -38px;
+}
+
+button.etz-col-plus-left::before {
+    left: 100%;
+}
+
+button.etz-col-plus-right {
+    right: -38px;
+}
+
+button.etz-col-plus-right::before {
+    right: 100%;
+}
+
+.etz-inline-stage.etz-col-addable > button.etz-col-plus {
+    display: flex;
+}
+
+.etz-inline-stage.etz-col-addable:hover > button.etz-col-plus {
+    opacity: 0.55;
+    pointer-events: auto;
+}
+
+.etz-inline-stage.etz-col-addable > button.etz-col-plus:hover,
+.etz-inline-stage.etz-col-addable > button.etz-col-plus:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+    color: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+}
+
+.etz-inline-stage.etz-resizing > button.etz-col-plus {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* ------------------------------------------------------------- columns */
+
+/* The chart's block takes no height while it is a column: the chart sits at its side. */
+.etz-col-host {
+    position: relative;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+
+.etz-col-host > .etz-inline {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    margin: 0;
+}
+
+.etz-col-host-right > .etz-inline {
+    right: 0;
+    left: auto;
+}
+
+.etz-col-host-left > .etz-inline {
+    left: 0;
+    right: auto;
+}
+
+/* Reading view: the sections beside the chart. */
+.markdown-preview-section > div.etz-col-text.etz-col-right {
+    margin-inline-end: var(--etz-col-side, 0px);
+}
+
+.markdown-preview-section > div.etz-col-text.etz-col-left {
+    margin-inline-start: var(--etz-col-side, 0px);
+}
+
+.markdown-preview-section > div.etz-col-text.etz-col-last {
+    padding-bottom: var(--etz-col-pad, 0px);
+}
+
+/* Live Preview: the lines beside the chart get a transparent border on the chart's side (Obsidian fixes the
+   margins of the editor's lines, and list lines carry their own indent), and a spacer fills the column down to
+   the chart's bottom when its text is shorter. */
+.markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-line-right,
+.markdown-source-view.mod-cm6 .cm-content > .etz-col-block-right {
+    border-inline-end: var(--etz-col-side, 0px) solid transparent;
+    background-clip: padding-box;
+}
+
+.markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-line-left,
+.markdown-source-view.mod-cm6 .cm-content > .etz-col-block-left {
+    border-inline-start: var(--etz-col-side, 0px) solid transparent;
+    background-clip: padding-box;
+}
+
+/* The layer of Live Preview's column charts, in the editor's scroller (src/columns/live.ts). */
+.etz-col-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 3;
+}
+
+.etz-col-overlay > .etz-col-slot {
+    position: absolute;
+    left: var(--etz-slot-left, 0px);
+    top: var(--etz-slot-top, 0px);
+    width: var(--etz-slot-width, 0px);
+    height: 0;
+}
+
+.etz-col-spacer {
+    height: var(--etz-col-spacer, 0px);
+}
+
+.markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-end-line {
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+}
+
+/* The boundary: shown while the pointer is over the column. */
+.etz-col-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: var(--etz-col-bottom, 0px);
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    --etz-col-ink: color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+}
+
+.etz-col-layer.is-shown {
+    opacity: 1;
+}
+
+.etz-col-layer.tikz-hidden {
+    display: none;
+}
+
+.etz-col-start,
+.etz-col-end {
+    position: absolute;
+    left: var(--etz-col-text-left, 0px);
+    width: var(--etz-col-text-width, 0px);
+    border-top: 1.5px dashed var(--etz-col-ink);
+}
+
+.etz-col-start {
+    top: -6px;
+    border-top-style: dotted;
+}
+
+.etz-col-end {
+    top: var(--etz-col-end, 0px);
+}
+
+.etz-col-divider {
+    position: absolute;
+    top: -20px;
+    bottom: 0;
+    left: var(--etz-col-line, 0px);
+    border-left: 1.5px dashed var(--etz-col-ink);
+}
+
+button.etz-col-handle {
+    position: absolute;
+    top: var(--etz-col-end, 0px);
+    left: calc(var(--etz-col-text-left, 0px) + var(--etz-col-text-width, 0px) / 2);
+    transform: translate(-50%, -50%);
+    height: auto;
+    padding: 2px 10px 2px 8px;
+    border: 0;
+    border-radius: 999px;
+    background-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+    box-shadow: var(--shadow-s);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: ns-resize;
+    touch-action: none;
+    pointer-events: auto;
+}
+
+button.etz-col-handle .etz-col-grip {
+    display: inline-block;
+    margin-right: 4px;
+    transform: rotate(90deg);
+}
+
+/* Above the start line, clear of the chart's corner handle. */
+button.etz-col-close {
+    position: absolute;
+    top: -20px;
+    left: var(--etz-col-line, 0px);
+    transform: translate(-50%, -50%);
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid var(--etz-col-ink);
+    background-color: var(--background-primary);
+    color: var(--interactive-accent);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+button.etz-col-close:hover {
+    background-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
+.etz-col-layer:not(.is-shown) > button {
+    pointer-events: none;
+}
+
+/* ----------------------------------------------------- rows under a chart */
+
+.etz-rows {
+    margin-top: 6px;
+}
+
+.etz-rows.is-empty {
+    margin-top: 0;
+}
+
+.etz-rows-list {
+    display: flex;
+    flex-direction: column;
+    outline: none;
+}
+
+.etz-rows-list.is-selecting {
+    user-select: none;
+}
+
+.etz-row {
+    position: relative;
+    min-height: 34px;
+    padding: 6px 8px 6px 22px;
+    border-top: 1px solid var(--background-modifier-border);
+    cursor: text;
+}
+
+.etz-row:last-child {
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.etz-inline-live .etz-row {
+    cursor: default;
+}
+
+.etz-row.is-selected {
+    background-color: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+
+.etz-row-grip {
+    position: absolute;
+    left: 3px;
+    top: 9px;
+    width: 14px;
+    color: var(--text-faint);
+    font-size: 11px;
+    letter-spacing: -2px;
+    cursor: grab;
+    user-select: none;
+    opacity: 0;
+}
+
+.etz-row:hover > .etz-row-grip,
+.etz-row.is-selected > .etz-row-grip {
+    opacity: 1;
+}
+
+.etz-row-body > :first-child {
+    margin-top: 0;
+}
+
+.etz-row-body > :last-child {
+    margin-bottom: 0;
+}
+
+.etz-row-body.is-placeholder {
+    color: var(--text-faint);
+}
+
+textarea.etz-row-field {
+    width: 100%;
+    min-height: 64px;
+    resize: vertical;
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-small);
+    line-height: 1.5;
+}
+
+/* The + under the last row: outside the chart, below the bottom edge's handle. */
+button.etz-rows-add {
+    position: absolute;
+    left: 50%;
+    bottom: -30px;
+    z-index: 6;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid var(--background-modifier-border);
+    background-color: var(--background-primary);
+    color: var(--text-muted);
+    box-shadow: var(--shadow-s);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+button.etz-rows-add::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    bottom: 100%;
+    height: 10px;
+}
+
+.etz-inline:hover > .etz-rows > button.etz-rows-add {
+    opacity: 0.55;
+    pointer-events: auto;
+}
+
+.etz-inline:hover > .etz-rows > button.etz-rows-add:hover,
+.etz-rows > button.etz-rows-add:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+    color: var(--interactive-accent);
+    border-color: var(--interactive-accent);
+}
+
+@media print {
+    .etz-resize-handle,
+    .etz-resize-readout,
+    .etz-resize-guide,
+    button.etz-col-plus,
+    .etz-col-layer,
+    button.etz-rows-add,
+    .etz-row-grip {
+        display: none;
+    }
+}

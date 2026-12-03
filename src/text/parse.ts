@@ -53,6 +53,7 @@ import type { GeoGebraRead } from '../geogebra/text';
 // 6.0 P
 import { pythonBlocks } from '../python/text';
 import { PYTHON_PREFIX } from '../python/tools';
+import { ROWS_KEY, splitRows } from './rows'; // 6.3
 
 type Data = Record<string, unknown>;
 
@@ -857,6 +858,20 @@ function addTool(b: Builder, type: string, name: string | null, fields: Data, op
  * it was typed.
  */
 export function parseChartText(text: string, opts: { trace?: boolean; words?: ChartWords } = {}): TextChart {
+    // 6.3: rows under the chart (`text below:`) are Markdown, cut off before the chart's lines are read.
+    const split = splitRows(text);
+    if (split.rows === null) return parseChartLines(text, opts);
+    const out = parseChartLines(split.chart, opts);
+    out.data[ROWS_KEY] = split.rows;
+    if (out.lines) {
+        const count = text.split(LINE_BREAK).length;
+        for (let line = split.at + 1; line <= count; line++) out.lines.push({ line, object: null, chart: [] });
+    }
+    return out;
+}
+
+/** The chart's own lines (no rows) into a chart. */
+function parseChartLines(text: string, opts: { trace?: boolean; words?: ChartWords }): TextChart {
     if (isFullText(text)) return parseFull(text, opts);
     const words = opts.words ?? chartWords();
     if (!hasWords(words)) return parseBuiltin(text, opts);

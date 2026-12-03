@@ -47,6 +47,8 @@ import { ITERATE_KINDS, iterateHead, iterateOptions } from '../iterate/text';
 import { letLines } from '../values/order';
 // 6.0 G
 import { geogebraHead, geogebraOptions } from '../geogebra/text';
+// 6.3
+import { splitRows, withRows, withoutRows } from './rows';
 
 // ---------------------------------------------------------------- values
 
@@ -893,7 +895,9 @@ function readAs(text: string, builtin = false): string {
 
 /** The whole chart as text, in the form the setting "Chart language" says: words (the default) or Full LaTeX. */
 export function printChartText(data: Data): string {
-    return chartLanguage() === 'full' ? printFullText(data) : printWordsText(data);
+    // 6.3: the rows under the chart after its lines (src/text/rows.ts).
+    const chart = withoutRows(data);
+    return withRows(chartLanguage() === 'full' ? fullText(chart) : wordsText(chart), data);
 }
 
 /**
@@ -902,8 +906,12 @@ export function printChartText(data: Data): string {
  * chart; as a last resort every field is set and every object raw.
  */
 export function printFullText(data: Data): string {
+    return withRows(fullText(withoutRows(data)), data);
+}
+
+function fullText(data: Data): string {
     const target = stableJson(canonicalData(data));
-    const text = wordsToFull(printWordsText(data, true), { builtin: true });
+    const text = wordsToFull(wordsText(data, true), { builtin: true });
     return readAs(text) === target ? text : exactFull(data);
 }
 
@@ -914,6 +922,10 @@ export function printFullText(data: Data): string {
  * `builtin`: in the built-in words, whatever words the person set.
  */
 export function printWordsText(data: Data, builtin = false): string {
+    return withRows(wordsText(withoutRows(data), builtin), data);
+}
+
+function wordsText(data: Data, builtin = false): string {
     const full = canonicalData(data);
     const target = stableJson(full);
     const p = printParts(data, builtin);
@@ -961,6 +973,11 @@ const withoutId = (item: Data): string => {
  * words stays in words, whatever the setting says for new charts.
  */
 export function writeChartText(oldText: string, data: Data): string {
+    // 6.3: the chart's lines are written as below; the rows under the chart follow them as the chart holds them now.
+    return withRows(writeChartLines(splitRows(oldText).chart, withoutRows(data)), data);
+}
+
+function writeChartLines(oldText: string, data: Data): string {
     const target = stableJson(canonicalData(data));
     const full = isFullText(oldText);
     let result: string | null = null;
@@ -970,7 +987,7 @@ export function writeChartText(oldText: string, data: Data): string {
         result = null;
     }
     if (result !== null && readAs(result) === target) return result;
-    return full ? printFullText(data) : printWordsText(data);
+    return full ? fullText(data) : wordsText(data);
 }
 
 /** How a block writes its lines: in words (the person's own, when they set some) or in Full LaTeX. */

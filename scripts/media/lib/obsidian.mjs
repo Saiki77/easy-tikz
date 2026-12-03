@@ -520,6 +520,8 @@ function pageHooks(modalFields) {
         const root = M.noteEl();
         if (root) {
             for (const block of root.querySelectorAll('.block-language-easy-tikz')) {
+                // 6.3: a column chart in Live Preview is drawn in the editor's layer, outside its block.
+                if (block.classList.contains('etz-col-on')) continue;
                 if (!block.querySelector('.etz-inline svg, .etz-inline canvas, .tikz-block-error')) return false;
             }
         }

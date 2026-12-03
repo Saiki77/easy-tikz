@@ -164,6 +164,8 @@ export interface PluginData {
     svgFiles: boolean;
     /** Setting "Interface language": Obsidian's (auto, default) or one the plugin has (src/i18n). */
     interfaceLanguage: LanguageSetting;
+    /** 6.3: Text beside narrow charts: a chart aligned left or right with room beside it gets the note's text after it as a column (src/columns). */
+    textBeside: boolean;
 }
 
 export const DEFAULT_PLUGIN_DATA: PluginData = {
@@ -198,4 +200,5 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
     imageBackground: 'transparent',
     svgFiles: false,
     interfaceLanguage: 'auto',
+    textBeside: true,
 };
