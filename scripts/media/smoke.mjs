@@ -1092,6 +1092,58 @@ if (started) {
             assert(charts.length === 1 && charts[0].drawn && charts[0].issues === null, `after saving: ${JSON.stringify(charts)}`);
         });
 
+        // 6.3: drag a chart's objects in the note, with real pointer input: nothing is written, the reset icon takes it back.
+        const noteDragState = () =>
+            obs.call(() => {
+                // The visible chart: the leaf keeps the other mode's chart, hidden, in its page too.
+                const c = window.__etzMedia.inlineCharts()[0];
+                const reset = c && c.querySelector('.etz-note-reset');
+                const input = c && c.querySelector('.etz-inline-strip input[type=range]');
+                const ed = app.workspace.activeEditor && app.workspace.activeEditor.editor;
+                return {
+                    c: input ? Number(input.value) : null,
+                    reset: !!reset && !reset.classList.contains('tikz-hidden'),
+                    cursor: c ? c.querySelector('.etz-inline-box').className : '',
+                    editor: !!window.__etzMedia.editor(),
+                    caret: ed ? JSON.stringify([ed.getCursor('from'), ed.getCursor('to')]) : null,
+                };
+            });
+        /** A client point on the objective line C1 of the chart in the note. */
+        const objectiveLine = (along) =>
+            obs.call((f) => {
+                const c = window.__etzMedia.inlineCharts()[0];
+                c.scrollIntoView({ block: 'center' });
+                const line = Array.from(c.querySelectorAll('svg.etz-inline-svg path[data-etz-item="C1"]')).sort((a, b) => b.getTotalLength() - a.getTotalLength())[0];
+                const at = line.getPointAtLength(line.getTotalLength() * f);
+                const m = line.getScreenCTM();
+                return { x: m.a * at.x + m.c * at.y + m.e, y: m.b * at.x + m.d * at.y + m.f };
+            }, along);
+        for (const mode of ['reading', 'live']) {
+            await check(`drag in the note (6.3, ${mode === 'reading' ? 'Reading view' : 'Live Preview'}): the objective line moves c, writes nothing, opens no editor${mode === 'live' ? ', moves no cursor' : ''}; the reset icon takes it back`, async () => {
+                await obs.openNote(note, { mode, cursor: 'start' });
+                const before = await obs.readNote(note);
+                const start = await noteDragState();
+                const p = await objectiveLine(0.3);
+                await obs.mouse.move(p, { steps: 3 });
+                // A chart that just changed glides first; the grab cursor shows on the settled picture.
+                await obs.waitFor(async () => /is-over-object/.test((await noteDragState()).cursor), { timeout: 3000, message: 'the grab cursor over the objective line' });
+                await obs.mouse.drag([p, { x: p.x + 10, y: p.y - 30 }], { steps: 10 });
+                await obs.sleep(300);
+                const moved = await noteDragState();
+                assert(moved.c !== start.c, `c stayed ${start.c}`);
+                assert(moved.reset, 'no reset icon after the drag');
+                assert(!moved.editor, 'the drag opened the editor');
+                assert(moved.caret === start.caret, `the cursor moved: ${start.caret} -> ${moved.caret}`);
+                assert((await obs.readNote(note)) === before, 'the drag changed the file');
+                await obs.mouse.click('.workspace-leaf.mod-active .block-language-easy-tikz .etz-note-reset');
+                await obs.sleep(500);
+                const back = await noteDragState();
+                assert(back.c === start.c && !back.reset, `after the reset: c = ${back.c}, icon ${back.reset}`);
+                assert((await obs.readNote(note)) === before, 'the reset changed the file');
+                return `c ${start.c} -> ${moved.c} -> ${back.c}`;
+            });
+        }
+
         // Charts written as text: drawn, problems named by line, saved back line by line, and moving when they change.
         const textNote = 'Text chart';
         const textBlock = (lines) => 'Written by hand:\n\n```easy-tikz\n' + lines.join('\n') + '\n```\n';
