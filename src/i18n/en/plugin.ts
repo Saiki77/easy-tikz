@@ -208,7 +208,6 @@ export const plugin = {
     'plugin.chart.alignLeft': 'Align left',
     'plugin.chart.alignCenter': 'Center',
     'plugin.chart.alignRight': 'Align right',
-    'plugin.chart.width': 'Chart width',
     // 6.3: resize like a pane, charts as columns, rows under a chart.
     'plugin.chart.resize.corner': 'Chart size (corner). Arrow keys: 10 px. Double-click: natural width.',
     'plugin.chart.resize.right': 'Chart width (right edge). Arrow keys: 10 px. Double-click: natural width.',
@@ -230,8 +229,8 @@ export const plugin = {
     'plugin.rows.field': 'Row text (Markdown)',
     'plugin.rows.placeholder': 'Write here (Markdown, $math$ works)',
     'plugin.display.notFound':
-        'Easy Graphs Charts and TikZ could not find this chart in the note (it may be inside a callout, use a ~~~ fence, or have been edited), so its width and alignment were not saved.',
-    'plugin.display.saveFailed': 'Could not save the chart width or alignment: {error}',
+        'Easy Graphs Charts and TikZ could not find this chart in the note (it may be inside a callout, use a ~~~ fence, or have been edited), so the change (size, alignment, column or rows) was not saved.',
+    'plugin.display.saveFailed': 'Could not save the change to the chart in the note: {error}',
 
     // Axis ranges that fall back to their defaults (src/settings.ts). The text follows "xmax: ", which stays as it is: the problem line and the range fields read it.
     'plugin.range.notFinite': 'not a finite number',

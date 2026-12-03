@@ -207,7 +207,6 @@ export const plugin: Messages<typeof en> = {
     'plugin.chart.alignLeft': '左揃え',
     'plugin.chart.alignCenter': '中央揃え',
     'plugin.chart.alignRight': '右揃え',
-    'plugin.chart.width': 'グラフの幅',
     // 6.3
     'plugin.chart.resize.corner': 'グラフの大きさ（角）。矢印キー: 10 px。ダブルクリック: 元の幅。',
     'plugin.chart.resize.right': 'グラフの幅（右端）。矢印キー: 10 px。ダブルクリック: 元の幅。',
@@ -227,8 +226,8 @@ export const plugin: Messages<typeof en> = {
     'plugin.rows.field': '行のテキスト（Markdown）',
     'plugin.rows.placeholder': 'ここに書きます（Markdown、$数式$ も使えます）',
     'plugin.display.notFound':
-        'Easy Graphs Charts and TikZ はノートの中にこのグラフを見つけられなかったため、幅と配置を保存しませんでした（コールアウトの中にある、~~~ で囲まれている、または編集された可能性があります）。',
-    'plugin.display.saveFailed': 'グラフの幅や配置を保存できませんでした：{error}',
+        'Easy Graphs Charts and TikZ はノートの中にこのグラフを見つけられなかったため、変更（大きさ、配置、段、行）を保存しませんでした（コールアウトの中にある、~~~ で囲まれている、または編集された可能性があります）。',
+    'plugin.display.saveFailed': 'ノートのグラフへの変更を保存できませんでした：{error}',
 
     // 既定の値に戻った軸の範囲
     'plugin.range.notFinite': '有限の数ではありません',

@@ -69,7 +69,7 @@ type Align = 'left' | 'center' | 'right';
 const STRIP_ROWS = 3;
 /** Slider drags: full-quality render this long after the last input (draft frames in between). */
 const FULL_RENDER_DELAY_MS = 150;
-/** Width slider bounds for charts in notes (px). */
+/** Width bounds for charts in notes (px). */
 const MIN_NOTE_WIDTH = 200;
 const MAX_NOTE_WIDTH = 2000;
 /** Charts whose slider state is remembered for the session (oldest dropped first). */
@@ -1203,9 +1203,15 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
  *   .etz-inline (outer wrapper, width only, alignment)
  *     .etz-inline-stage
  *       .tikz-rendered-chart.etz-inline-box (aspect-sized; click / Enter / Space opens the editor)
- *       .tikz-rendered-controls (align buttons + width slider over the box, on hover)
+ *       .tikz-rendered-controls (align buttons over the box, on hover), the resize handles and + buttons (6.3)
  *     .etz-inline-issues (muted problem line)
  *     .etz-inline-strip (parameter sliders; keeps its events to itself)
+ *     .etz-rows (6.3: the Markdown rows under the chart, with the + below them)
+ *
+ * 6.3: a chart aligned left or right with room beside it is a column: in
+ * Reading view src/columns/reading.ts lays the sections beside it out, in
+ * Live Preview src/columns/live.ts moves the wrapper into a layer of the
+ * editor and gives the lines beside it room.
  */
 class InlineChart {
     private readonly plugin: EasyTikzPlugin;
