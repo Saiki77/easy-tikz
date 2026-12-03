@@ -22,10 +22,12 @@
     box-shadow: 0 1px 4px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
 }
 
-/* Hover overlays: align buttons (left; 6.3: the resize handles are in src/ui/columns.css). Hidden
-   until the user hovers (or focuses) the chart so the static reading
-   experience stays clean; the show-on-hover rule and the alignment of the
-   whole chart live in src/ui/inline.css (.etz-inline-stage, .etz-inline). */
+/* Hover overlays: align buttons (6.3: in a row at the top left, after the
+   reset icon of a chart dragged in the note, clear of the corner and edge
+   handles in src/ui/columns.css). Hidden until the user hovers (or focuses)
+   the chart so the static reading experience stays clean; the show-on-hover
+   rule and the alignment of the whole chart live in src/ui/inline.css
+   (.etz-inline-stage, .etz-inline). */
 .tikz-rendered-controls {
     position: absolute;
     opacity: 0;
@@ -35,12 +37,16 @@
 }
 
 .tikz-rendered-align {
-    top: 50%;
-    left: 8px;
-    transform: translateY(-50%);
+    top: 12px;
+    left: 12px;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     gap: 4px;
+}
+
+/* The reset icon (src/ui/notedrag.css) holds the first place of the row. */
+.etz-inline-stage.etz-has-reset > .tikz-rendered-align {
+    left: 46px;
 }
 
 .tikz-rendered-btn {

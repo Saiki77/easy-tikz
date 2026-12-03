@@ -1880,7 +1880,7 @@ if (started) {
         });
 
         // 6.3: resize like a pane, charts as columns, rows under a chart, through real pointer input.
-        await check('columns (6.3): a chart aligned right is a column in Reading view and Live Preview; a drag on its left edge writes size, previewSize and the width once and keeps the letters\' size; a row added with + is written as text below:', async () => {
+        await check('columns (6.3): a chart aligned right is a column in Reading view and Live Preview; a drag on its left edge writes size, previewSize and the width once and keeps the letters\' size; the grip of the automatic end writes the end line, a double-click on its handle removes it; a row added with + is written as text below:', async () => {
             const note = 'Columns';
             const para = (n) => `Paragraph ${n} beside the chart, long enough to wrap over two or three lines of the column next to it.`;
             const block = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'title "Beside"', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 330', '```'].join('\n');
@@ -1912,6 +1912,33 @@ if (started) {
             await obs.sleep(300);
             const b = await layout();
             assert(Math.abs(b.tick - a.tick) < 0.6, `the numbers changed size: ${a.tick} -> ${b.tick}`);
+            // The column ends by itself: no end line, no handle, a grip at the bottom of the dividing line. Dragging the
+            // grip up one block writes the end line; a double-click on the handle that then shows removes it.
+            const ends = () =>
+                obs.call((root) => {
+                    const layer = document.querySelector(`${root} .etz-col-layer`);
+                    const shown = (s) => !!layer && getComputedStyle(layer.querySelector(s)).display !== 'none';
+                    return { end: shown('.etz-col-end'), handle: shown('.etz-col-handle'), grip: shown('.etz-col-end-grip') };
+                }, reading);
+            await obs.mouse.move({ x: box.x - 200, y: box.y + 40 }, { steps: 3 });
+            await obs.sleep(250);
+            const auto = await ends();
+            assert(!auto.end && !auto.handle && auto.grip, `a column that ends by itself shows ${JSON.stringify(auto)}`);
+            const grip = await obs.call((root) => { const r = document.querySelector(`${root} .etz-col-end-grip`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, reading);
+            const beside = b.text;
+            await obs.mouse.move(grip, { steps: 2 });
+            await obs.mouse.down();
+            for (let y = grip.y; y > grip.y - 400 && (await layout()).text >= beside; y -= 8) await obs.mouse.move({ x: grip.x, y }, { steps: 1 });
+            await obs.mouse.up();
+            await obs.waitFor(async () => /\n%% column end %%\n/.test(await obs.readNote(note)), { timeout: 5000, message: 'the end line written by the grip' });
+            await obs.sleep(400);
+            await obs.mouse.move({ x: box.x - 200, y: box.y + 40 }, { steps: 3 });
+            await obs.sleep(250);
+            const put = await ends();
+            assert(put.end && put.handle && !put.grip, `a column with an end line shows ${JSON.stringify(put)}`);
+            const handle = await obs.call((root) => { const r = document.querySelector(`${root} .etz-col-handle`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, reading);
+            await obs.mouse.click(handle, { count: 2 });
+            await obs.waitFor(async () => !/column end/.test(await obs.readNote(note)), { timeout: 5000, message: 'the end line removed by a double-click' });
             // Live Preview: the chart in the editor's layer, the lines beside it narrower.
             await obs.openNote(note, { mode: 'live', cursor: 'end' });
             const live = () =>

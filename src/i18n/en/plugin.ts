@@ -221,7 +221,11 @@ export const plugin = {
     'plugin.chart.resize.alone': 'stands alone',
     'plugin.chart.resize.tooWide': 'too wide: stands alone',
     'plugin.columns.ends': 'Column ends',
-    'plugin.columns.endsHint': 'Drag up or down to choose where the column ends. Arrow keys: one block.',
+    'plugin.columns.endsHint': 'Drag up or down to choose where the column ends. Arrow keys: one block. Double-click: the column ends by itself.',
+    /** The handle's text while it is dragged onto the end the column has by itself (letting go there removes the end line). */
+    'plugin.columns.auto': 'Ends by itself',
+    /** The grip at the bottom of a column that ends by itself. */
+    'plugin.columns.grip': 'Drag to end the column at another paragraph',
     'plugin.columns.close': 'End this column',
     'plugin.columns.addLeft': 'Add column to the left',
     'plugin.columns.addRight': 'Add column to the right',

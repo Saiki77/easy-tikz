@@ -11,14 +11,15 @@
  *
  * The column ends by itself at the first section that starts below the
  * chart, at a rule, at the next chart, or at the `%% column end %%` line
- * (src/columns/text.ts). The layout runs again when sections are drawn or
+ * (src/columns/text.ts); a drag of the end may go past that line, down to
+ * the rule or the next chart, and back onto the automatic end. The layout runs again when sections are drawn or
  * replaced, when the note or a chart changes size, and after scrolling
  * brings sections back. Reading view's renderer (its sections with their
  * lines) is internal: without it, charts stand alone as before.
  */
 import { App, MarkdownView } from 'obsidian';
-import { ColumnBoundary, ColumnGeometry } from './boundary';
-import { autoCount, columnText } from './text';
+import { ColumnBoundary, ColumnGeometry, EndSnaps } from './boundary';
+import { autoCount, columnText, endAfterDrop, isColumnEnd } from './text';
 import { COLUMN_GAP } from './size';
 
 /** A chart that may be a column (an InlineChart in a note). */
@@ -104,6 +105,12 @@ interface Chosen {
     timer: number | null;
 }
 
+/** A drag or arrow keys move the end: where the column ends by itself, and where it ended before (section counts). */
+interface Gesture {
+    auto: number;
+    now: number;
+}
+
 /** The end line sits this far under the column's last line of text (px). */
 export const END_GAP = 12;
 
@@ -114,6 +121,7 @@ export class ReadingColumns {
     private readonly boundaries = new Map<ColumnChart, ColumnBoundary>();
     private readonly laid = new Map<ColumnChart, Laid>();
     private readonly chosen = new Map<ColumnChart, Chosen>();
+    private readonly gestures = new Map<ColumnChart, Gesture>();
     /** Sections of charts that left the page, cleared at the next layout unless a chart keeps them. */
     private readonly stale = new Set<HTMLElement>();
     private readonly mutations: MutationObserver;
@@ -158,6 +166,7 @@ export class ReadingColumns {
         const c = this.chosen.get(chart);
         if (c?.timer) window.clearTimeout(c.timer);
         this.chosen.delete(chart);
+        this.gestures.delete(chart);
         // Its sections go back to the flow at the next layout, unless the chart drawn in its place (after a write) keeps them.
         const laid = this.laid.get(chart);
         this.laid.delete(chart);
@@ -212,8 +221,11 @@ export class ReadingColumns {
         return (this.renderer.lastText ?? '').split('\n');
     }
 
-    /** The chart's section and the sections that may sit beside it (up to a rule, the next chart or the end line). */
-    private candidates(chart: ColumnChart): { section: PreviewSection; close: number; list: PreviewSection[]; explicit: boolean } | null {
+    /**
+     * The chart's section and the sections that may sit beside it, up to a rule or the next chart (the end line's own
+     * section left out); `ends` is how many of them come before the end line, or -1 when the column ends by itself.
+     */
+    private candidates(chart: ColumnChart): { section: PreviewSection; close: number; list: PreviewSection[]; ends: number } | null {
         const sections = this.renderer.sections ?? [];
         const host = chart.el.parentElement;
         const at = sections.findIndex((s) => s.el === host);
@@ -221,17 +233,22 @@ export class ReadingColumns {
         const section = sections[at];
         const close = section.end?.line;
         if (typeof close !== 'number') return null;
-        const text = columnText(this.lines(), close, chart.chartTags());
-        const limit = text.endLine >= 0 ? text.endLine : text.stop ? text.stop.start : Infinity;
+        const lines = this.lines();
+        const text = columnText(lines, close, chart.chartTags());
+        const limit = text.stop ? text.stop.start : Infinity;
         const list: PreviewSection[] = [];
+        let ends = -1;
         for (let i = at + 1; i < sections.length; i++) {
             const s = sections[i];
             const line = s.start?.line;
             if (typeof line !== 'number' || line <= close) continue;
             if (line >= limit) break;
+            if (isColumnEnd(lines[line] ?? '')) continue;
+            if (ends < 0 && text.endLine >= 0 && line > text.endLine) ends = list.length;
             list.push(s);
         }
-        return { section, close, list, explicit: text.endLine >= 0 };
+        if (ends < 0 && text.endLine >= 0) ends = list.length;
+        return { section, close, list, ends };
     }
 
     private layChart(chart: ColumnChart) {
@@ -239,7 +256,8 @@ export class ReadingColumns {
         if (!chart.el.isConnected) return;
         const side = chart.side();
         const found = side ? this.candidates(chart) : null;
-        if (!side || !found || !found.list.length) {
+        // An end line right under the chart (written by hand) leaves no text beside it.
+        if (!side || !found || !found.list.length || found.ends === 0) {
             this.unlay(chart);
             this.boundary(chart).place(null);
             return;
@@ -251,9 +269,9 @@ export class ReadingColumns {
         const all = found.list.map((s) => s.el);
         let count: number;
         if (pick) count = Math.max(1, Math.min(all.length, pick.count));
-        else if (found.explicit) count = all.length;
+        else if (found.ends > 0) count = found.ends;
         else count = this.autoCount(chart, side, found.list, chartW);
-        this.apply(chart, side, all.slice(0, count), all, chartW);
+        this.apply(chart, side, all.slice(0, count), all, chartW, found.ends > 0);
         // The renderer keeps each section's height for the sections it leaves off the page: give it the new ones now,
         // so the room it keeps for them is right when they leave (scrolling stays steady).
         for (const s of [found.section, ...found.list]) {
@@ -297,7 +315,7 @@ export class ReadingColumns {
     }
 
     /** Sections `list` beside the chart, the last one padded down to the chart's bottom. */
-    private apply(chart: ColumnChart, side: 'left' | 'right', list: HTMLElement[], all: HTMLElement[], chartW: number) {
+    private apply(chart: ColumnChart, side: 'left' | 'right', list: HTMLElement[], all: HTMLElement[], chartW: number, explicit: boolean) {
         const before = this.laid.get(chart);
         chart.el.removeClass('etz-col-host-left', 'etz-col-host-right');
         chart.el.addClass('etz-col-host', `etz-col-host-${side}`);
@@ -317,7 +335,7 @@ export class ReadingColumns {
         // The chart's top again: the padding may have made the browser scroll to keep what is on screen in place.
         const gap = next instanceof HTMLElement ? next.getBoundingClientRect().top - chart.el.getBoundingClientRect().top - pad - textEnd : 2 * END_GAP;
         const endY = textEnd + Math.max(6, Math.min(END_GAP * 2, gap / 2));
-        const g: ColumnGeometry = { side, width, chartW, textEnd: endY, bottom: Math.max(chartBottom, endY) };
+        const g: ColumnGeometry = { side, width, chartW, textEnd: endY, bottom: Math.max(chartBottom, endY), explicit };
         this.boundary(chart).place(g);
     }
 
@@ -357,34 +375,52 @@ export class ReadingColumns {
             dragTo: (i) => this.choose(chart, i + 1),
             drop: (i) => this.write(chart, i + 1),
             cancel: () => {
+                this.gestures.delete(chart);
                 this.forget(chart);
                 this.layChart(chart);
             },
             step: (delta) => this.step(chart, delta),
+            automatic: () => {
+                this.gestures.delete(chart);
+                this.forget(chart);
+                chart.writeEnd(null);
+            },
             close: () => chart.close(),
         });
         this.boundaries.set(chart, b);
         return b;
     }
 
-    /** Where the end line would be after each section, with all of them beside the chart (measured once per drag). */
-    private snaps(chart: ColumnChart): number[] | null {
+    /**
+     * Where the end line would be after each section, with all of them beside the chart, and the automatic end among
+     * them (measured once per drag; a section's top depends only on the sections above it). Remembers where the column
+     * ended before, for the drop.
+     */
+    private snaps(chart: ColumnChart): EndSnaps | null {
         const side = chart.side();
         const found = side ? this.candidates(chart) : null;
         if (!side || !found || !found.list.length) return null;
+        const now = this.laid.get(chart)?.sections.length ?? 0;
         const chartW = chart.wrapper().offsetWidth;
+        const chartH = chart.wrapper().offsetHeight;
         const list = found.list.map((s) => s.el);
         list.forEach((el) => this.style(el, side, chartW, false, 0));
         const top = chart.el.getBoundingClientRect().top;
-        const out: number[] = [];
+        const at: number[] = [];
+        const tops: number[] = [];
         for (const el of list) {
             if (!el.isConnected) break;
             const next = el.nextElementSibling;
-            const bottom = el.getBoundingClientRect().bottom - top;
+            const r = el.getBoundingClientRect();
+            const bottom = r.bottom - top;
             const gap = next instanceof HTMLElement ? next.getBoundingClientRect().top - top - bottom : 2 * END_GAP;
-            out.push(bottom + Math.max(6, Math.min(END_GAP * 2, gap / 2)));
+            tops.push(r.top - top);
+            at.push(bottom + Math.max(6, Math.min(END_GAP * 2, gap / 2)));
         }
-        return out;
+        if (!at.length) return null;
+        const auto = Math.max(1, autoCount(tops, chartH));
+        this.gestures.set(chart, { auto, now: now || auto });
+        return { at, auto: auto - 1 };
     }
 
     /** The column ends after `count` sections (during a drag, or after arrow keys). */
@@ -395,22 +431,44 @@ export class ReadingColumns {
         this.layChart(chart);
     }
 
-    /** Write the end line after the `count`-th section (once); the choice holds until the note is drawn again. */
+    /**
+     * The end was let go after the `count`-th section: on the automatic end the end line goes (nothing is written
+     * when there is none), elsewhere it is written there; back where it was, nothing. One write; the choice holds
+     * until the note is drawn again.
+     */
     private write(chart: ColumnChart, count: number) {
         const found = this.candidates(chart);
-        if (!found) return;
+        const gesture = this.gestures.get(chart);
+        this.gestures.delete(chart);
+        if (!found || !found.list.length) return;
         const n = Math.max(1, Math.min(found.list.length, count));
-        const end = found.list[n - 1].end?.line;
+        const explicit = found.ends > 0;
+        const auto = gesture?.auto ?? n;
+        const end = endAfterDrop(n, auto, gesture?.now ?? (explicit ? found.ends : auto), explicit);
+        if (end === 'same') {
+            this.forget(chart);
+            this.layChart(chart);
+            return;
+        }
         this.choose(chart, n, this.renderer.lastText ?? '');
-        if (typeof end === 'number') chart.writeEnd(end - found.close);
+        if (end === null) {
+            chart.writeEnd(null);
+            return;
+        }
+        const line = found.list[n - 1].end?.line;
+        if (typeof line === 'number') chart.writeEnd(line - found.close);
     }
 
-    /** Arrow keys on the handle: one section further or back; written once the keys pause. */
+    /** Arrow keys on the grip or the handle: one section further or back; written once the keys pause. */
     private step(chart: ColumnChart, delta: number) {
-        const found = this.candidates(chart);
         const laid = this.laid.get(chart);
-        if (!found || !laid) return;
-        const count = Math.max(1, Math.min(found.list.length, laid.sections.length + delta));
+        if (!laid) return;
+        const was = laid.sections.length;
+        // The first key of a run: where the column ends by itself (measured with every section beside the chart).
+        if (!this.gestures.has(chart) && !this.snaps(chart)) return;
+        const found = this.candidates(chart);
+        if (!found) return;
+        const count = Math.max(1, Math.min(found.list.length, was + delta));
         this.choose(chart, count);
         const c = this.chosen.get(chart);
         if (c) c.timer = window.setTimeout(() => this.write(chart, count), 600);

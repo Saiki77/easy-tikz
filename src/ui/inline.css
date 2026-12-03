@@ -50,6 +50,17 @@
     pointer-events: auto;
 }
 
+/* 6.3: the align buttons look like the reset icon next to them (Obsidian's own button rule would make them grey). */
+.etz-inline-stage > .tikz-rendered-align > button.tikz-rendered-btn {
+    background-color: color-mix(in srgb, var(--background-primary) 92%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--background-modifier-border) 50%, transparent);
+}
+
+.etz-inline-stage > .tikz-rendered-align > button.tikz-rendered-btn:hover {
+    background-color: var(--background-modifier-hover);
+    color: var(--interactive-accent);
+}
+
 /* The SVG fills the box; its viewBox keeps the proportions. */
 .etz-inline-box > svg.etz-inline-svg {
     display: block;
