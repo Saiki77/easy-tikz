@@ -53,6 +53,9 @@ import { AskController, svgBoxOf } from './src/notes6/askHost';
 import { LongPress } from './src/notes6/press'; // 6.0 F1
 import { writeAnswerIntoBlock } from './src/notes6/liveAsk';
 import type { DrawnScene, RenderLayout } from './src/renderer';
+// 6.3: drag a chart's objects in the note, without saving.
+import { NoteDrag, pruneClosedNotes } from './src/notes6/noteDrag';
+import { listsOf, noteDragClear, noteDragPeek, resetGlides, resetMix, restoreLists } from './src/notes6/noteDragCore';
 
 type FenceTag = 'easy-tikz' | 'tikz';
 type Align = 'left' | 'center' | 'right';
@@ -435,6 +438,11 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
             for (const chart of this.liveDrawn.values()) chart.unload();
             this.liveDrawn.clear();
         });
+        // 6.3: what drags changed in a note is the note's again once the note closes, and all of it when the plugin unloads.
+        const prune = () => window.setTimeout(() => pruneClosedNotes(this.app), 0);
+        this.registerEvent(this.app.workspace.on('layout-change', prune));
+        this.registerEvent(this.app.workspace.on('file-open', prune));
+        this.register(() => noteDragClear());
 
         this.addCommand({
             id: 'show-whats-new',
@@ -948,6 +956,13 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         if (update) this.app.workspace.updateOptions();
     }
 
+    /** 6.3: Drag charts in notes switched off: every chart dragged in a note is the note's again. */
+    syncNoteDrag() {
+        if (this.data.noteDrag !== false) return;
+        for (const chart of liveCharts) chart.dropNoteDrags();
+        noteDragClear();
+    }
+
     private liveHost(): LiveHost {
         const tags: ReadonlySet<string> = new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']);
         return {
@@ -1238,6 +1253,8 @@ class InlineChart {
     // 6.0 B: Ask the curve under a block in Live Preview, and what the last full 2D drawing drew.
     private ask: AskController | null = null;
     private askDrawn: { layout: RenderLayout; drawn: DrawnScene; pixelScale: number } | null = null;
+    /** 6.3: drags of the chart's objects in the note (none under a block being edited). */
+    private noteDrag: NoteDrag | null = null;
 
     constructor(
         plugin: EasyTikzPlugin,
@@ -1297,6 +1314,8 @@ class InlineChart {
             // fromJSON migrates 3.x blocks; it gets a copy so `data` stays the block's own JSON.
             this.manager = SettingsManager.fromJSON(cloneData(this.data));
             this.manager.noteTable = this.table;
+            // 6.3: what drags in the note changed, while the note stays open (never under a block being edited).
+            if (!this.live) restoreLists(this.manager, this.key);
             this.math = this.manager.createMathContext();
         } catch (e) {
             showBlockError(this.el, t('plugin.block.renderError', { error: errorText(e) }));
@@ -1324,6 +1343,7 @@ class InlineChart {
             this.box.setAttr('aria-labelledby', name.id);
         }
         this.issuesEl = this.wrapper.createDiv({ cls: 'etz-inline-issues tikz-hidden' });
+        if (!this.live) this.dragInNote(); // 6.3, before the first drawing: it hands over what it draws
 
         // 6.0 C: a chart with steps or objects that move by themselves gets a player.
         this.player = playerFor(this.manager.serialize(), { draw: (_frame, clock) => this.drawMotion(clock), watched: () => this.box, chart: () => this.manager.serialize() }); // chart: 6.0 entrances
@@ -1528,6 +1548,8 @@ class InlineChart {
     /** The block left the page: stop drawing, and keep only the picture's data for the block's next drawing. */
     unload() {
         this.ask?.dropPreview(); // 6.0 B
+        this.noteDrag?.destroy(); // 6.3
+        this.noteDrag = null;
         if (this.memory) {
             // Where the picture is now: mid-glide, the next drawing starts there; pop-ins under way carry on.
             if (this.shown) this.memory.state = this.shown;
@@ -1612,8 +1634,8 @@ class InlineChart {
         return true;
     }
 
-    /** Glide from `from` to `to`, starting with the frame at `start`; it follows the time of the animation frames. */
-    private glide(from: Record<string, unknown>, to: Record<string, unknown>, start: number) {
+    /** Glide from `from` to `to`, starting with the frame at `start`; it follows the time of the animation frames. `mix`: the chart on the way (6.3: the reset blends formulas). */
+    private glide(from: Record<string, unknown>, to: Record<string, unknown>, start: number, mix = mixCharts) {
         this.stopGlide();
         // Glide frames have their own cache, so the chart's stays as the block draws it.
         const cache = new SceneCache();
@@ -1625,7 +1647,7 @@ class InlineChart {
                 this.render('full');
                 return;
             }
-            this.drawState(mixCharts(from, to, ease(k)), cache);
+            this.drawState(mix(from, to, ease(k)), cache);
             this.glideRaf = window.requestAnimationFrame(frame);
         };
         // The first frame now, before the browser paints: the old picture, then on towards the new one.
@@ -1668,6 +1690,7 @@ class InlineChart {
         const svg = renderer.render();
         svg.addClass('etz-inline-svg');
         this.placeChart(svg);
+        this.noteDrag?.drawn2D(renderer.layout, renderer.drawn, quality === 'full'); // 6.3
         // 6.0 B: what was drawn, for the questions of a click.
         if (this.live && renderer.layout && renderer.drawn) this.askDrawn = { layout: renderer.layout, drawn: renderer.drawn, pixelScale };
         // A new `$...$` label is measured before MathJax has styled it: draw once more when it has.
@@ -1695,6 +1718,7 @@ class InlineChart {
         if (!this.renderer3d) this.renderer3d = new SVG3DRenderer();
         const root = this.renderer3d.getElement();
         this.placeChart(root);
+        this.noteDrag?.drawn2D(null, null, quality === 'full'); // 6.3: no object drags in 3D (it turns)
         if (quality === 'draft') {
             this.renderer3d.renderCanvas(config, { math });
             root.addClass('etz-inline-drafting');
@@ -2076,6 +2100,7 @@ class InlineChart {
 
     private updateReset() {
         this.resetButton?.setDisabled(!this.isModified());
+        this.noteDrag?.sync(); // 6.3: the reset icon of drags that moved a slider
     }
 
     private storeSession() {
@@ -2085,6 +2110,92 @@ class InlineChart {
         });
         const empty = Object.keys(values).length === 0 && !this.expanded;
         sessionSet(this.key, empty ? null : { values, expanded: this.expanded });
+    }
+
+    // ------------------------------------------------- 6.3: drag in the note
+
+    /**
+     * 6.3: a drag that starts on an object of the 2D chart edits it as in the
+     * editor (src/notes6/noteDrag.ts), and nothing is written into the note.
+     * The changed lists stay while the note is open (noteDragCore.ts), the
+     * slider values a drag moves go to the slider session like a slider moved
+     * by hand, and the reset icon at the top left takes both back.
+     */
+    private dragInNote() {
+        this.noteDrag = new NoteDrag({
+            key: this.key,
+            path: this.sourcePath,
+            box: this.box,
+            stage: this.stage,
+            enabled: () => this.plugin.data.noteDrag !== false,
+            draggable: () => this.manager.getValue('dimension') !== true && (!this.player || this.player.shownStep() === null),
+            svg: () => (this.chartEl && this.chartEl.localName === 'svg' ? (this.chartEl as SVGElement) : null),
+            manager: () => this.manager,
+            params: () => this.params,
+            math: () => {
+                this.math.setParams(this.params);
+                return this.math;
+            },
+            newMath: (memo) => {
+                this.math = this.manager.createMathContext({ memo });
+            },
+            setParam: (name, value) => this.dragParam(name, value),
+            dragStart: () => this.stopGlide(),
+            frame: () => this.requestFrame(),
+            full: () => this.render('full'),
+            gliding: () => this.glideRaf !== null,
+            slidersModified: () => this.isModified(),
+            savedLists: () => listsOf(SettingsManager.fromJSON(cloneData(this.data))),
+            reset: () => this.resetToNote(),
+            reload: () => this.reloadDrags(),
+        });
+    }
+
+    /** 6.3: a drag moved slider `name`: its row, the session and the connected charts follow, as for a slider moved by hand. */
+    private dragParam(name: string, value: number) {
+        const i = this.params.findIndex((p) => p.name === name);
+        if (i < 0 || Object.is(this.params[i].value, value)) return;
+        this.params[i] = { ...this.params[i], value };
+        this.sliders[i]?.setValue(value);
+        this.storeSession();
+        this.updateReset();
+        if (this.params[i].connected === true) this.share(name, value);
+    }
+
+    /** 6.3, the reset icon: the chart the note holds, with its saved slider values, gliding there from the picture on screen. */
+    private resetToNote() {
+        const from = this.shown ?? this.state();
+        this.stopGlide();
+        this.cancelFrames();
+        this.manager = SettingsManager.fromJSON(cloneData(this.data));
+        this.manager.noteTable = this.table;
+        this.math = this.manager.createMathContext();
+        this.params = this.saved.map((p) => ({ ...p }));
+        this.params.forEach((p, i) => this.sliders[i]?.setValue(p.value));
+        this.storeSession();
+        this.updateReset();
+        for (const p of this.params) if (p.connected === true) this.share(p.name, p.value);
+        const to = this.state();
+        if (this.animated() && resetGlides(from, to)) this.glide(from, to, window.performance.now(), resetMix);
+        else this.render('full');
+    }
+
+    /** 6.3: another view of this chart changed or reset its drags: draw from what is kept now. */
+    private reloadDrags() {
+        this.stopGlide();
+        this.manager = SettingsManager.fromJSON(cloneData(this.data));
+        this.manager.noteTable = this.table;
+        restoreLists(this.manager, this.key);
+        this.math = this.manager.createMathContext();
+        this.render('full');
+    }
+
+    /** 6.3: the setting Drag charts in notes was switched off: hover and drags end, and a dragged chart is the note's again. */
+    dropNoteDrags() {
+        const drag = this.noteDrag;
+        if (!drag) return;
+        drag.stop();
+        if (noteDragPeek(this.key)) drag.reset();
     }
 
     // ------------------------------------------------------- hover controls
@@ -2303,6 +2414,13 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 desc: t('plugin.settings.liveChart.desc'),
                 aliases: ['ライブプレビュー', '編集', 'リアルタイム'],
                 control: { type: 'toggle', key: 'liveChart', defaultValue: true },
+            },
+            {
+                // 6.3
+                name: t('notes6.settings.noteDrag.name'),
+                desc: t('notes6.settings.noteDrag.desc'),
+                aliases: ['drag', 'move', 'interactive', 'reset', 'note', 'Reading view', 'Live Preview', 'ドラッグ', '動かす', 'ノート', 'リセット'],
+                control: { type: 'toggle', key: 'noteDrag', defaultValue: true },
             },
             {
                 type: 'group',
@@ -2628,6 +2746,10 @@ class EasyTikzSettingTab extends PluginSettingTab {
             case 'liveChart':
                 this.plugin.data.liveChart = Boolean(value);
                 this.plugin.syncLiveCharts();
+                break;
+            case 'noteDrag': // 6.3
+                this.plugin.data.noteDrag = Boolean(value);
+                this.plugin.syncNoteDrag();
                 break;
             case 'chartWordsWrite':
                 this.plugin.data.chartWords = { ...this.plugin.data.chartWords, write: value === 'builtin' ? 'builtin' : 'yours' };

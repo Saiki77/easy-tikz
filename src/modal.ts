@@ -54,16 +54,14 @@ import type {
     Gesture,
     Hit,
     HitIndex,
-    HitShape,
     HitTolerance,
     Lock,
     MakeSliderOffer,
     Mods,
     ParamEdit,
     Pt,
-    ScreenMap,
 } from './drag/types';
-import { buildHitIndex } from './drag/hits';
+import { buildHitIndex, nearestPoint as nearestOnShape, pxBetween as distPx } from './drag/hits'; // 6.3: shared with the note's drags
 import { axisSliders, fieldText, refKey, resolveTarget, setFieldText } from './drag/targets';
 import { EditSession, PreparedDrag, nudge, prepareDrag, preparedServes, startSession } from './drag/session'; // EditSession, startSession: 6.0 D
 import {
@@ -267,35 +265,6 @@ interface Found {
     grab: Pt;
     /** Hit shape key (plus the passed marker), or 'label:<i>': re-resolve only when it changes. */
     hitKey: string;
-}
-
-/** Number of CSS px between two math points under `map`. */
-function distPx(a: Pt, b: Pt, map: ScreenMap): number {
-    return Math.hypot((a.x - b.x) * map.kx, (a.y - b.y) * map.ky);
-}
-
-/** Nearest point (CSS px metric) of a hit shape to `p`, and the index of its run (-1 for a point). */
-function nearestOnShape(shape: HitShape, p: Pt, map: ScreenMap): { at: Pt; run: number } {
-    let best = { at: shape.point ?? p, run: -1, d: Infinity };
-    const px = p.x * map.kx;
-    const py = p.y * map.ky;
-    shape.lines.forEach((line, run) => {
-        for (let i = 0; i < line.length; i++) {
-            const a = line[i];
-            const b = line[i + 1] ?? a;
-            const ax = a.x * map.kx;
-            const ay = a.y * map.ky;
-            const dx = b.x * map.kx - ax;
-            const dy = b.y * map.ky - ay;
-            const len2 = dx * dx + dy * dy;
-            const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
-            const qx = ax + t * dx;
-            const qy = ay + t * dy;
-            const d = Math.hypot(px - qx, py - qy);
-            if (Number.isFinite(d) && d < best.d) best = { at: { x: qx / map.kx, y: qy / map.ky }, run, d };
-        }
-    });
-    return { at: best.at, run: best.run };
 }
 
 /** The number written in a token span: '6.6', '-2', '(-2)', a unicode minus. Null when it is not a plain number. */

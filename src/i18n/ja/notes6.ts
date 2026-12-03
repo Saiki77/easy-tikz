@@ -111,4 +111,11 @@ export const notes6: Messages<typeof en> = {
     'notes6.words.what.onTheXAxis': 'x 軸上の集合：mark where g(x) <= 0 on the x-axis',
     'notes6.words.what.onTheYAxis': 'y 軸上の集合：mark where y > 1 on the y-axis',
     'notes6.words.what.theChordOf': '関数の弦：draw the chord of g from -1 to 3',
+
+    // ---- 6.3: ノートでグラフをドラッグ（保存しない）
+    'notes6.drag.reset': '保存されたグラフに戻す',
+    'notes6.drag.resetDone': 'グラフはノートに保存された状態に戻りました',
+    'notes6.settings.noteDrag.name': 'ノートのグラフをドラッグ',
+    'notes6.settings.noteDrag.desc':
+        'デフォルトではオンです。ノート（閲覧ビューとライブプレビュー）で 2D グラフの曲線、直線、点、ラベルをドラッグすると、エディタと同じように数値が変わります。ノートには何も書き込みません。変えたグラフは、左上のリセットアイコンを押すかノートを閉じるまでそのままです。ドラッグせずにクリックすると、これまでどおりエディタが開きます。',
 };

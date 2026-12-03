@@ -108,4 +108,12 @@ export const notes6 = {
     'notes6.words.what.onTheXAxis': 'A set on the x-axis: mark where g(x) <= 0 on the x-axis',
     'notes6.words.what.onTheYAxis': 'A set on the y-axis: mark where y > 1 on the y-axis',
     'notes6.words.what.theChordOf': 'The chord of a function: draw the chord of g from -1 to 3',
+
+    // ---- 6.3: drag a chart in the note, without saving
+    'notes6.drag.reset': 'Reset to the saved chart',
+    /** Said to screen readers after the reset. */
+    'notes6.drag.resetDone': 'The chart is as the note saves it again',
+    'notes6.settings.noteDrag.name': 'Drag charts in notes',
+    'notes6.settings.noteDrag.desc':
+        'On by default. In a note (Reading view and Live Preview), drag a curve, line, point or label of a 2D chart and its numbers change as in the editor. Nothing is written to the note: the changed chart stays until you click the reset icon at its top left or close the note. A click without a drag still opens the editor.',
 };

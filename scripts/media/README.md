@@ -171,6 +171,8 @@ node scripts/media/build-video.mjs --out /tmp/video --work /tmp/etz-video --retr
 - typing a formula and pressing Enter adds a function;
 - Insert into note writes the block, the chart renders in the note with its slider strip, moving a slider in the
   note does not write the file, clicking the chart reopens it, and Save changes writes it back;
+- drag in the note (6.3), in Reading view and in Live Preview: dragging the objective line moves slider `c`, writes
+  nothing, opens no editor and moves no cursor, and the reset icon at the chart's top left takes it back;
 - the dark theme draws;
 - the "What's new" popup: no popup at the start (the toolkit's `data.json` marks it seen); with data like a 3.x
   user's (no record of the popup) a reload of the plugin, as after an update, shows it once with its title, its

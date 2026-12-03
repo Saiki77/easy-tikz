@@ -1,0 +1,73 @@
+/* 6.3: drag a chart in the note (src/notes6/noteDrag.ts): the cursor over
+   a part that moves, the hint while it moves and the reset icon at the top
+   left of a chart that differs from its note. The halo, the ghost, the
+   pivot and the snap ring are the editor's overlay (drag.css). */
+
+.etz-inline .tikz-rendered-chart.etz-inline-box.is-over-object {
+    cursor: grab;
+}
+
+.etz-inline .tikz-rendered-chart.etz-inline-box.is-dragging-object {
+    cursor: grabbing;
+}
+
+/* A restricted move shows its axis, also while dragging. */
+.etz-inline .tikz-rendered-chart.etz-inline-box.is-over-object-ns {
+    cursor: ns-resize;
+}
+
+.etz-inline .tikz-rendered-chart.etz-inline-box.is-over-object-ew {
+    cursor: ew-resize;
+}
+
+/* While a part moves, no text of the note is selected. */
+.etz-inline .tikz-rendered-chart.etz-inline-box.is-dragging-in-note {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* The hint follows the pointer over the chart and its controls. */
+.etz-inline-stage > .etz-drag-hint {
+    z-index: 7;
+}
+
+/* The reset icon: shown, not only on hover, while the chart differs from the note. */
+.etz-inline-stage > button.clickable-icon.etz-note-reset {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+    border-radius: 6px;
+    background-color: color-mix(in srgb, var(--background-primary) 92%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--background-modifier-border) 50%, transparent);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.etz-inline-stage > button.clickable-icon.etz-note-reset:hover {
+    background-color: var(--background-modifier-hover);
+    color: var(--interactive-accent);
+}
+
+.etz-inline-stage > button.clickable-icon.etz-note-reset:focus-visible {
+    box-shadow: 0 0 0 2px var(--interactive-accent);
+}
+
+.etz-inline-stage > button.clickable-icon.etz-note-reset svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* A printout shows the chart as it stands, without the icon. */
+@media print {
+    .etz-inline-stage > button.clickable-icon.etz-note-reset {
+        display: none;
+    }
+}
