@@ -479,13 +479,18 @@ Hover a chart in a note for handles on its edges and corners. A **corner** scale
 
 A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the blocks of the note after it sit beside it (setting **Text beside narrow charts**, on by default). The column is as tall as the chart with its rows: every block that starts beside the chart is in it, and a block in the column stays at the column's width also below the chart. A `---` rule or the next chart block ends it too, and the first block after the column starts below the chart. A centred chart, or one too wide for text beside it, stands alone and always starts below a column above it.
 
-Hover the column to see where it starts and ends: a dotted line at its top, a dashed line between the text and the chart, and the end line with its **Column ends** handle. Drag the handle to choose more or fewer blocks: it snaps between blocks, and letting go writes one line after the last block of the column:
+Hover the column to see where it starts: a dotted line at its top and a dashed line between the text and the chart. Where it ends depends on the note:
 
-```
-%% column end %%
-```
+- **By itself** (the usual case): the column ends at the first block that starts below the chart, and no end line or handle shows. To end it at another block, rest the pointer on the bottom end of the dividing line, where a small grip shows (*Drag to end the column at another paragraph*), and drag it up or down: it snaps between blocks, and letting go writes one line after the last block of the column. Let go where the column ends by itself and nothing is written.
+- **Where you put it**: the note has this line after the column's last block,
 
-an Obsidian comment, so Reading view does not show it (Live Preview shows it in faint grey). Moving the handle again moves that line; the arrow keys on the focused handle move it one block. The **×** at the top of the dividing line ends the column: the chart is centred and the end line goes. A chart that stands alone has a **+** outside each side edge, **Add column to the left** or **to the right**: the chart goes to the other side at half the note's width and the text after it sits beside it. Charts in callouts and quotes stay as they are.
+  ```
+  %% column end %%
+  ```
+
+  an Obsidian comment, so Reading view does not show it (Live Preview shows it in faint grey). The column shows the end line with its **Column ends** handle. Drag the handle to move the line, up or down to a rule or the next chart. Drag it onto the end the column has by itself (the handle then says **Ends by itself**) and letting go removes the line; a double-click on the handle does the same.
+
+The arrow keys on the focused grip or handle move the end one block, written when the keys pause. The **×** at the top of the dividing line ends the column: the chart is centred and the end line goes. A chart that stands alone has a **+** outside each side edge, **Add column to the left** or **to the right**: the chart goes to the other side at half the note's width and the text after it sits beside it. Charts in callouts and quotes stay as they are.
 
 ### Rows under a chart (6.3)
 
@@ -574,7 +579,7 @@ A typical 3D surface (samples=40, 1,600 quads) sits at ~60 fps; the slider's upp
 ## Privacy and permissions
 
 - **Clipboard:** writes TikZ code / SVG / PNG on the *Copy …* buttons, the text of a "type" row when you press **Copy** in a guide, the AI guide, connection lines and token when you press their **Copy** buttons in the AI tab or the settings, and your chart words when you press **Copy your words**. It reads the clipboard only when you press **Paste the chart** in the AI tab or **Paste a chart** in the editor's menu, run **New chart from the clipboard**, or press Cmd/Ctrl+V in the editor (the text that paste hands the editor).
-- **Active note:** inserts an `easy-tikz` block on **Insert into note** or a formula's **Insert chart** (under its paragraph), replaces an existing block when saving from click-to-edit, updates `displayWidth` / `displayAlign` (and, after an edge of a chart is dragged, `size` and `previewSize`) when you resize or align a chart, writes or moves the `%% column end %%` line when you drag a column's end, writes the `text below:` rows you add, change or delete under a chart, and adds or removes `connected` on a slider line when you press its link button. Inline sliders never write to the note.
+- **Active note:** inserts an `easy-tikz` block on **Insert into note** or a formula's **Insert chart** (under its paragraph), replaces an existing block when saving from click-to-edit, updates `displayWidth` / `displayAlign` (and, after an edge of a chart is dragged, `size` and `previewSize`) when you resize or align a chart, writes, moves or removes the `%% column end %%` line when you drag a column's end, writes the `text below:` rows you add, change or delete under a chart, and adds or removes `connected` on a slider line when you press its link button. Inline sliders never write to the note.
 - **Pictures of coloured planes, on Copy LaTeX:** when the code you copy draws a coloured plane or a bifurcation diagram, the plugin saves its PNG (`plane-<hash>.png`) in the note's attachment folder and says where. The same picture keeps the same name.
 - **SVG files, on request:** with **Charts as SVG files** switched on (off by default), or with the command **Save the charts of this note as SVG files**, the plugin writes one SVG file per chart into your attachment folder, named after the note, and rewrites a file only when its picture changed. It never deletes a file.
 - **Plugin data:** the [plugin settings](#plugin-settings) (with the AI access token), your saved function templates, the state of the **Edit shapes by dragging** switch (and that its first-use tip was shown), which version of the What's new popup was shown and, while the editor is open, an autosaved draft of the chart (cleared when you insert or save).

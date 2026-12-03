@@ -4,7 +4,9 @@
  * blocks after its block sit beside it. The column ends by itself (when the
  * next block starts below the chart), at a `---` rule, at the next chart
  * block, or at a line `%% column end %%` (an Obsidian comment, so Reading
- * view hides it) that dragging the "Column ends" handle writes. Pure: the
+ * view hides it) that dragging the end writes (the grip of an automatic end,
+ * the "Column ends" handle of a written one; back on the automatic end the
+ * line goes). Pure: the
  * layout in Reading view and Live Preview (src/columns/reading.ts, live.ts)
  * and the tests share it.
  */
@@ -100,9 +102,11 @@ export function blocksFrom(lines: readonly string[], from: number, chartTags: Re
 
 /** What may sit beside a chart: the blocks after it up to a rule or the next chart, and the column end line among them. */
 export interface ColumnText {
-    /** The blocks that may sit beside the chart, in order (up to the end line when there is one). */
+    /** The blocks that sit beside the chart, in order (up to the end line when there is one). */
     blocks: NoteBlock[];
-    /** The column end line (0-based), or -1. */
+    /** Every block that may sit beside the chart, up to the rule or the next chart (end lines left out): where a drag of the end can go. */
+    all: NoteBlock[];
+    /** The column end line (0-based), or -1: the column ends by itself. */
     endLine: number;
     /** The block that stops the column (a rule or a chart), or null at the end of the note. */
     stop: NoteBlock | null;
@@ -111,17 +115,33 @@ export interface ColumnText {
 /** The text after the chart block whose closing fence is on line `close` (0-based). */
 export function columnText(lines: readonly string[], close: number, chartTags: ReadonlySet<string>): ColumnText {
     const blocks: NoteBlock[] = [];
+    const all: NoteBlock[] = [];
     let endLine = -1;
     for (const b of blocksFrom(lines, close + 1, chartTags)) {
-        if (b.kind === 'rule' || b.kind === 'chart') return { blocks, endLine, stop: b };
+        if (b.kind === 'rule' || b.kind === 'chart') return { blocks, all, endLine, stop: b };
         if (b.kind === 'end') {
             // The first end line ends the column; blocks after it are not beside the chart.
             if (endLine < 0) endLine = b.start;
             continue;
         }
+        all.push(b);
         if (endLine < 0) blocks.push(b);
     }
-    return { blocks, endLine, stop: null };
+    return { blocks, all, endLine, stop: null };
+}
+
+/**
+ * What letting go of a drag of the column's end writes (6.3): `count`
+ * blocks beside the chart, where the column holds `auto` blocks when it ends
+ * by itself and `now` blocks before the drag (`explicit`: an end line puts
+ * the end there). Back where it was, nothing is written (`'same'`); on the
+ * automatic end the end line goes (`null`, or `'same'` when there is none);
+ * elsewhere the end line goes after the `count`-th block.
+ */
+export function endAfterDrop(count: number, auto: number, now: number, explicit: boolean): 'same' | null | number {
+    if (count === now) return 'same';
+    if (count === auto) return explicit ? null : 'same';
+    return count;
 }
 
 /**

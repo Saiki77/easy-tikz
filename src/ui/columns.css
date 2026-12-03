@@ -408,6 +408,69 @@ button.etz-col-handle .etz-col-grip {
     transform: rotate(90deg);
 }
 
+/* The end line and its handle only where the person put the end (or while a drag chooses one); a column that
+   ends by itself has the grip at the bottom of the dividing line instead. */
+.etz-col-layer:not(.shows-end) > .etz-col-end,
+.etz-col-layer:not(.shows-handle) > button.etz-col-handle,
+.etz-col-layer:not(.shows-grip) > button.etz-col-end-grip {
+    display: none;
+}
+
+/* Dragged onto the end the column has by itself: letting go there leaves no end line. */
+.etz-col-layer.is-at-auto > .etz-col-end {
+    border-top-style: dotted;
+}
+
+/* The grip: seen only while the pointer is on its spot (or it has the keyboard, or it is dragged). */
+button.etz-col-end-grip {
+    position: absolute;
+    top: var(--etz-col-grip, 0px);
+    left: var(--etz-col-line, 0px);
+    transform: translate(-50%, -50%);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background-color: transparent;
+    box-shadow: none;
+    color: var(--interactive-accent);
+    cursor: ns-resize;
+    touch-action: none;
+    pointer-events: auto;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+button.etz-col-end-grip::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    border: 1px solid var(--etz-col-ink);
+    background-color: var(--background-primary);
+    box-shadow: var(--shadow-s);
+}
+
+button.etz-col-end-grip svg {
+    position: relative;
+    width: 12px;
+    height: 12px;
+}
+
+button.etz-col-end-grip:hover,
+button.etz-col-end-grip:focus-visible,
+.etz-col-layer.is-dragging > button.etz-col-end-grip {
+    opacity: 1;
+}
+
+button.etz-col-end-grip:focus-visible::before {
+    box-shadow: 0 0 0 2px var(--interactive-accent);
+}
+
 /* Above the start line, clear of the chart's corner handle. */
 button.etz-col-close {
     position: absolute;

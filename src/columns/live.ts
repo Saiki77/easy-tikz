@@ -25,9 +25,9 @@ import { EditorState, Extension, Range, RangeSet, StateEffect, StateField, Text 
 import { Decoration, DecorationSet, EditorView, PluginValue, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view';
 import { editorLivePreviewField } from 'obsidian';
 import { chartFences } from '../text/fences';
-import { ColumnBoundary } from './boundary';
+import { ColumnBoundary, EndSnaps } from './boundary';
 import { END_GAP, columnCharts } from './reading';
-import { autoCount, columnText, isColumnEnd, NoteBlock } from './text';
+import { autoCount, columnText, endAfterDrop, isColumnEnd, NoteBlock } from './text';
 import { COLUMN_GAP } from './size';
 
 /** What the plugin tells the editor's column layout. */
@@ -163,12 +163,21 @@ interface Measured {
     width: number;
     blocks: NoteBlock[];
     close0: number;
+    /** The note has a `%% column end %%` line for this column. */
+    explicit: boolean;
 }
 
 /** A drag of the column end (or arrow keys): this many blocks, for the chart whose block closes at `close`. */
 interface Chosen {
     close: number;
     count: number;
+}
+
+/** A drag or arrow keys move the end: where the column ends by itself, and where it ended before (block counts). */
+interface Gesture {
+    close: number;
+    auto: number;
+    now: number;
 }
 
 class ColumnsView implements PluginValue {
@@ -179,6 +188,7 @@ class ColumnsView implements PluginValue {
     private readonly layer: HTMLElement;
     private readonly slots = new Map<HTMLElement, HTMLElement>();
     private chosen: Chosen | null = null;
+    private gesture: Gesture | null = null;
     private dispatching = false;
     private pointerY: number | null = null;
     private hoverRaf: number | null = null;
@@ -291,15 +301,18 @@ class ColumnsView implements PluginValue {
             const close0 = chart.last - 1;
             const closePos = doc.line(chart.last).to;
             const text = columnText(lines, close0, this.host.tags());
-            const blocks = text.blocks;
+            // Every block a drag of the end may reach; the column holds the ones before the end line when there is one.
+            const blocks = text.all;
+            const explicit = text.endLine >= 0;
             const chartW = chart.wrapper.offsetWidth;
             const chartH = chart.wrapper.offsetHeight;
             const box = chart.el.getBoundingClientRect();
             const width = box.width;
             const place = { el: chart.el, wrapper: chart.wrapper, left: box.left - base.left, top: box.top - base.top };
             const was = current.find((c) => c.close === closePos) ?? null;
-            if (!blocks.length) {
-                out.push({ column: null, ...place, chartW, chartH, textEnd: 0, width, blocks, close0 });
+            // An end line right under the chart (written by hand) leaves no text beside it.
+            if (!blocks.length || (explicit && !text.blocks.length)) {
+                out.push({ column: null, ...place, chartW, chartH, textEnd: 0, width, blocks, close0, explicit });
                 continue;
             }
             const top = box.top;
@@ -308,7 +321,7 @@ class ColumnsView implements PluginValue {
             let count: number;
             const pick = this.chosen && this.chosen.close === closePos ? this.chosen.count : 0;
             if (pick) count = Math.min(blocks.length, pick);
-            else if (text.endLine >= 0) count = blocks.length;
+            else if (explicit) count = text.blocks.length;
             else if (!was || chart.wrapper.parentElement !== this.slots.get(chart.el)) {
                 // Not a column yet: the chart is still in the flow. Guess from the text's height as it is now,
                 // narrowed to the width beside the chart; the next measures correct it block by block.
@@ -333,7 +346,7 @@ class ColumnsView implements PluginValue {
             const column: LiveColumn = { id: was?.id ?? nextId++, close: closePos, end, side: chart.side, margin: chartW + COLUMN_GAP };
             // The spacer sits in the last line's block (CodeMirror counts block widgets of a line in its block): without it.
             const textEnd = was && was.end === end ? bottomOf(last) - (spacerHeights.get(was.id) ?? 0) : chartH;
-            out.push({ column, ...place, chartW, chartH, textEnd, width, blocks, close0 });
+            out.push({ column, ...place, chartW, chartH, textEnd, width, blocks, close0, explicit });
         }
         return out;
     }
@@ -380,7 +393,7 @@ class ColumnsView implements PluginValue {
                 for (const el of spacerEls.get(m.column.id) ?? []) el.setCssProps({ '--etz-col-spacer': `${h}px` });
                 spacers = true;
             }
-            this.boundary(m).place({ side: m.column.side, width: m.width, chartW: m.chartW, textEnd: m.textEnd + END_GAP, bottom: Math.max(m.chartH, m.textEnd + END_GAP) });
+            this.boundary(m).place({ side: m.column.side, width: m.width, chartW: m.chartW, textEnd: m.textEnd + END_GAP, bottom: Math.max(m.chartH, m.textEnd + END_GAP), explicit: m.explicit });
         }
         for (const m of measured) if (!m.column) this.boundaries.get(m.el)?.place(null);
         if (spacers) view.requestMeasure();
@@ -402,7 +415,7 @@ class ColumnsView implements PluginValue {
     private narrowWidgets(view: EditorView, measured: Measured[]) {
         const ranges = measured.filter((m) => m.column).map((m) => m.column as LiveColumn);
         for (const child of Array.from(view.contentDOM.children)) {
-            if (!(child instanceof HTMLElement) || child.hasClass('cm-line') || child.hasClass('etz-col-spacer')) continue;
+            if (!child.instanceOf(HTMLElement) || child.hasClass('cm-line') || child.hasClass('etz-col-spacer')) continue;
             let pos = -1;
             try {
                 pos = view.posAtDOM(child);
@@ -428,17 +441,25 @@ class ColumnsView implements PluginValue {
             drop: (i) => this.drop(el, i + 1),
             cancel: () => {
                 this.chosen = null;
+                this.gesture = null;
                 this.request();
             },
             step: (delta) => this.step(el, delta),
+            automatic: () => {
+                this.gesture = null;
+                columnCharts.get(el)?.writeEnd(null);
+            },
             close: () => columnCharts.get(el)?.close(),
         });
         this.boundaries.set(el, b);
         return b;
     }
 
-    /** The chart block that `el` draws: its closing fence (0-based line and end position) and the blocks after it. */
-    private blockOf(el: HTMLElement): { close0: number; closePos: number; blocks: NoteBlock[] } | null {
+    /**
+     * The chart block that `el` draws: its closing fence (0-based line and end position), every block a drag of the
+     * end may reach, and how many of them the column holds now.
+     */
+    private blockOf(el: HTMLElement): { close0: number; closePos: number; blocks: NoteBlock[]; now: number; explicit: boolean } | null {
         const view = this.view;
         const doc = view.state.doc;
         let pos: number;
@@ -451,25 +472,42 @@ class ColumnsView implements PluginValue {
         const fence = chartFences(doc.lines, (n) => doc.line(n).text, this.host.tags()).find((f) => f.first <= line && line <= f.last);
         if (!fence || !fence.closed) return null;
         const text = columnText(noteLines(doc), fence.last - 1, this.host.tags());
-        return { close0: fence.last - 1, closePos: doc.line(fence.last).to, blocks: text.blocks };
+        const closePos = doc.line(fence.last).to;
+        const current = view.state.field(columnsField).columns.find((c) => c.close === closePos);
+        const lastLine = current ? doc.lineAt(current.end).number - 1 : text.all[0]?.end ?? 0;
+        const now = text.all.filter((x) => x.start <= lastLine).length;
+        return { close0: fence.last - 1, closePos, blocks: text.all, now, explicit: text.endLine >= 0 };
     }
 
-    /** A drag of the end starts: every block beside the chart, then where each one ends (measured once, now). */
-    private snaps(el: HTMLElement): number[] | null {
+    /**
+     * A drag of the end starts: every block beside the chart, then where each one ends and where the column would
+     * end by itself (measured once, now; a block's top depends only on the blocks above it). Remembers where the
+     * column ended before, for the drop.
+     */
+    private snaps(el: HTMLElement): EndSnaps | null {
         const b = this.blockOf(el);
         if (!b || !b.blocks.length) return null;
         this.choose(el, b.blocks.length);
         const view = this.view;
         const top = el.getBoundingClientRect().top;
-        const out: number[] = [];
+        const lineEl = (n: number) => {
+            const dom = view.domAtPos(view.state.doc.line(n + 1).from).node;
+            return (dom.instanceOf(HTMLElement) ? dom : dom.parentElement)?.closest('.cm-line') ?? null;
+        };
+        const at: number[] = [];
+        const tops: number[] = [];
         for (const block of b.blocks) {
-            const line = view.state.doc.line(block.end + 1);
-            const dom = view.domAtPos(line.from).node;
-            const lineEl = (dom instanceof HTMLElement ? dom : dom.parentElement)?.closest('.cm-line');
-            if (!lineEl) break;
-            out.push(lineEl.getBoundingClientRect().bottom - top + END_GAP);
+            const first = lineEl(block.start);
+            const last = lineEl(block.end);
+            if (!first || !last) break;
+            tops.push(first.getBoundingClientRect().top - top);
+            at.push(last.getBoundingClientRect().bottom - top + END_GAP);
         }
-        return out.length ? out : null;
+        if (!at.length) return null;
+        const chartH = columnCharts.get(el)?.wrapper().offsetHeight ?? 0;
+        const auto = Math.max(1, autoCount(tops, chartH));
+        this.gesture = { close: b.closePos, auto, now: b.now || auto };
+        return { at, auto: auto - 1 };
     }
 
     /** The column ends after `count` blocks, now: the layout follows in this frame. */
@@ -485,27 +523,40 @@ class ColumnsView implements PluginValue {
         this.view.dispatch({ effects: setColumns.of(next) });
     }
 
+    /**
+     * The end was let go after `count` blocks: on the automatic end the end line goes (nothing is written when there
+     * is none), elsewhere it is written there; back where it was, nothing. One write.
+     */
     private drop(el: HTMLElement, count: number) {
         const b = this.blockOf(el);
+        const gesture = this.gesture && b && this.gesture.close === b.closePos ? this.gesture : null;
+        this.gesture = null;
         if (!b || !b.blocks.length) return;
         const n = Math.max(1, Math.min(b.blocks.length, count));
+        const auto = gesture?.auto ?? n;
+        const end = endAfterDrop(n, auto, gesture?.now ?? b.now, b.explicit);
+        if (end === 'same') {
+            this.chosen = null;
+            this.request();
+            return;
+        }
         this.choose(el, n);
-        const rel = b.blocks[n - 1].end - b.close0;
         // The chart writes the end line into its block's note (one write); the note drawn again holds it.
-        columnCharts.get(el)?.writeEnd(rel);
+        columnCharts.get(el)?.writeEnd(end === null ? null : b.blocks[n - 1].end - b.close0);
         window.setTimeout(() => {
             if (this.chosen && this.chosen.close === b.closePos) this.chosen = null;
             this.request();
         }, 1500);
     }
 
+    /** Arrow keys on the grip or the handle: one block further or back; written once the keys pause. */
     private step(el: HTMLElement, delta: number) {
         const b = this.blockOf(el);
         if (!b) return;
-        const current = this.view.state.field(columnsField).columns.find((c) => c.close === b.closePos);
-        const lastLine = current ? this.view.state.doc.lineAt(current.end).number - 1 : b.blocks[0]?.end ?? 0;
-        const now = b.blocks.filter((x) => x.start <= lastLine).length;
-        const count = Math.max(1, Math.min(b.blocks.length, now + delta));
+        const was = b.now;
+        // The first key of a run: where the column ends by itself (measured with every block beside the chart).
+        if ((!this.gesture || this.gesture.close !== b.closePos) && !this.snaps(el)) return;
+        const count = Math.max(1, Math.min(b.blocks.length, was + delta));
         this.choose(el, count);
         if (this.stepTimer !== null) window.clearTimeout(this.stepTimer);
         this.stepTimer = window.setTimeout(() => {

@@ -31,17 +31,18 @@
     z-index: 7;
 }
 
-/* The reset icon: shown, not only on hover, while the chart differs from the note. */
+/* The reset icon: shown, not only on hover, while the chart differs from the note. At the top left, clear of the
+   corner handle (src/ui/columns.css) and before the align buttons (src/styles.css), which move one place right. */
 .etz-inline-stage > button.clickable-icon.etz-note-reset {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: 12px;
+    left: 12px;
     z-index: 6;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
     border-radius: 6px;

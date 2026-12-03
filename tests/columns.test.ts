@@ -14,7 +14,7 @@ import { SettingsManager } from '../src/settings';
 import { parseChartText } from '../src/text/parse';
 import { printChartText, printFullText, printWordsText, writeChartText } from '../src/text/print';
 import { ROWS_KEY, rowLines, safeRow, splitRows } from '../src/text/rows';
-import { COLUMN_END, autoCount, blocksFrom, columnText, placeColumnEnd } from '../src/columns/text';
+import { COLUMN_END, autoCount, blocksFrom, columnText, endAfterDrop, placeColumnEnd } from '../src/columns/text';
 import { SizeStart, canvasOf, columnFits, handleShown, keyStep, previewFor, resized, sizePatch } from '../src/columns/size';
 
 type Data = Record<string, unknown>;
@@ -179,6 +179,28 @@ test('columns: a column stops at a rule, at the next chart, and at the end line'
         [5, 6]
     );
     assert.equal(ended.endLine, 9);
+    // A drag of the end may still reach every block up to the rule: past the end line, which is no block of its own.
+    assert.deepEqual(
+        ended.all.map((b) => b.start),
+        [5, 6, 11, 15, 18]
+    );
+    assert.deepEqual(rule.all, rule.blocks);
+});
+
+test('columns: letting go of the end writes the end line, removes it on the automatic end, or writes nothing', () => {
+    // A column that ends by itself (3 blocks): back on its own end nothing is written; elsewhere the end line is.
+    assert.equal(endAfterDrop(3, 3, 3, false), 'same');
+    assert.equal(endAfterDrop(2, 3, 3, false), 2);
+    assert.equal(endAfterDrop(5, 3, 3, false), 5);
+    // The layout held 4 blocks when the drag started (it measures the automatic end again then): let go there, nothing.
+    assert.equal(endAfterDrop(4, 3, 4, false), 'same');
+    // An end line after 2 blocks: moved, left where it was, or dragged onto the automatic end, which removes it.
+    assert.equal(endAfterDrop(4, 3, 2, true), 4);
+    assert.equal(endAfterDrop(2, 3, 2, true), 'same');
+    assert.equal(endAfterDrop(3, 3, 2, true), null);
+    // Removing it gives the note as it was before the end line was written.
+    const placed = placeColumnEnd(NOTE, 4, 7, TAGS);
+    assert.deepEqual(placeColumnEnd(placed, 4, null, TAGS), NOTE);
 });
 
 test('columns: a column ends by itself at the first block that starts below the chart', () => {

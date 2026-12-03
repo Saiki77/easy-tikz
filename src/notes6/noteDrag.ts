@@ -266,6 +266,8 @@ export class NoteDrag {
         const show = this.host.enabled() && showsReset(state, modified);
         if (show && !this.resetButton) this.buildReset();
         this.resetButton?.toggleClass('tikz-hidden', !show);
+        // The align buttons make room for it (src/styles.css).
+        this.host.stage.toggleClass('etz-has-reset', show);
     }
 
     /** The setting was switched off: hover and drags end (the chart itself is reset by its owner). */
@@ -298,6 +300,7 @@ export class NoteDrag {
         this.layer?.destroy();
         this.hint?.destroy();
         this.resetButton?.remove();
+        this.host.stage.removeClass('etz-has-reset');
         this.announcer?.remove();
         this.layer = null;
         this.hint = null;
