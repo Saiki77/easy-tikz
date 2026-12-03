@@ -143,6 +143,14 @@
     opacity: 1;
 }
 
+/* While a handle is dragged the readout takes the top: the align buttons, which cannot be used then, step back (on a narrow chart they sat under it). */
+.etz-inline-stage.etz-resizing > .tikz-rendered-controls,
+.etz-inline-stage.etz-resizing:hover > .tikz-rendered-controls,
+.etz-inline-stage.etz-resizing:focus-within > .tikz-rendered-controls {
+    opacity: 0;
+    pointer-events: none;
+}
+
 /* The guide at half the note, where a width snaps. */
 .etz-resize-guide {
     position: absolute;

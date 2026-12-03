@@ -19,7 +19,7 @@
 // Functions passed to `obs.call` run in the page: they are sent as source
 // text and can only use their arguments and `window.__etzMedia` (the helpers
 // installed by pageHooks below). See README.md in this folder for the API.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -143,6 +143,129 @@ function newestAsar() {
     return names.length ? path.join(USER_PROFILE, names[names.length - 1]) : null;
 }
 
+// --------------------------------------------------------------- quiet windows
+
+/**
+ * Quiet mode (the default): the test Obsidian never takes the focus,
+ * never switches Spaces and has no Dock icon; its windows are invisible
+ * and let clicks through, so a run does not pull the person at the machine
+ * out of what they are doing (a full-screen app, typing). Pictures still
+ * work: the DevTools protocol takes them from the page, not from the
+ * screen. ETZ_SHOW=1 (or launch({ show: true }), or --show in the scripts
+ * that take it) shows the windows as before.
+ *
+ * How: Obsidian's loader starts the newest obsidian-<version>.asar of its
+ * profile. In the THROWAWAY test profile that file is a one-file asar whose
+ * main.js changes the window functions of this one process (show without
+ * focus, with opacity 0 and click-through; focus and moveTop do nothing;
+ * app.focus does nothing; no Dock icon), then starts the real app file,
+ * which lives in userdata/app/ (Obsidian's loader does not look in
+ * subfolders). Obsidian itself and the user's profile stay as they are.
+ * launch({ opaque: true }) keeps the quiet windows opaque (ETZ_QUIET_OPAQUE
+ * in the app's environment): a picture taken during a held drag needs it.
+ */
+export const SHOW_WINDOWS = process.env.ETZ_SHOW === '1';
+
+/** An asar archive with one file (the format: a size pickle, a JSON header pickle, the data). */
+function writeAsar(file, name, content) {
+    const data = Buffer.from(content);
+    const json = Buffer.from(JSON.stringify({ files: { [name]: { size: data.length, offset: '0' } } }));
+    const pad = (4 - (json.length % 4)) % 4;
+    const header = Buffer.alloc(8 + json.length + pad);
+    header.writeUInt32LE(4 + json.length + pad, 0);
+    header.writeUInt32LE(json.length, 4);
+    json.copy(header, 8);
+    const size = Buffer.alloc(8);
+    size.writeUInt32LE(4, 0);
+    size.writeUInt32LE(header.length, 4);
+    fs.writeFileSync(file, Buffer.concat([size, header, data]));
+}
+
+/** The main.js of the quiet loader: quiet windows, then the real app file at `real`. */
+const QUIET_LOADER = (real) => `
+const { app, BrowserWindow } = require('electron');
+const OPACITY = process.env.ETZ_QUIET_OPAQUE === '1' ? 1 : 0;
+const quiet = (w) => {
+    try {
+        w.setOpacity(OPACITY);
+        w.setIgnoreMouseEvents(true);
+    } catch (e) {}
+};
+const P = BrowserWindow.prototype;
+const showInactive = P.showInactive;
+const set = (name, fn) => Object.defineProperty(P, name, { value: fn, writable: true, configurable: true });
+set('show', function () { quiet(this); showInactive.call(this); });
+set('focus', function () {});
+set('moveTop', function () {});
+app.focus = function () {};
+app.on('browser-window-created', (_e, w) => quiet(w));
+app.whenReady().then(() => {
+    if (app.dock) app.dock.hide();
+});
+const REAL = ${JSON.stringify(real)};
+module.exports = function (_asarPath, updateEvents) {
+    return require(REAL + '/main.js')(REAL, updateEvents);
+};
+`;
+
+/**
+ * Put the newest app file of the user's profile (read only) into the test
+ * profile `userData`: as it is (show), or behind the quiet loader with the
+ * real file in userData/app/. Copies the 27 MB file only when it changed.
+ */
+function installApp(userData, { show = SHOW_WINDOWS } = {}) {
+    const asar = newestAsar();
+    if (!asar) return null;
+    const name = path.basename(asar);
+    const copy = (to) => {
+        if (!fs.existsSync(to) || fs.statSync(to).size !== fs.statSync(asar).size) fs.copyFileSync(asar, to);
+    };
+    if (show) {
+        copy(path.join(userData, name));
+        return name;
+    }
+    const realDir = path.join(userData, 'app');
+    fs.mkdirSync(realDir, { recursive: true });
+    const real = path.join(realDir, name);
+    copy(real);
+    writeAsar(path.join(userData, name), 'main.js', QUIET_LOADER(real));
+    return name;
+}
+
+/**
+ * Watch the frontmost app while a run goes on (`lsappinfo front`, every
+ * 250 ms). count() says how often the test Obsidian (main process `pid`) was
+ * in front so far: 0 means it never took the focus. stop() ends the watch
+ * and returns the count.
+ */
+export function watchFocus(pid) {
+    let taken = 0;
+    let busy = false;
+    const timer = setInterval(() => {
+        if (busy) return;
+        busy = true;
+        execFile('lsappinfo', ['front'], (e1, asn) => {
+            if (e1 || !String(asn).trim()) {
+                busy = false;
+                return;
+            }
+            execFile('lsappinfo', ['info', '-only', 'pid', String(asn).trim()], (e2, out) => {
+                busy = false;
+                const m = !e2 && /pid\s*=\s*(\d+)/.exec(String(out));
+                if (m && Number(m[1]) === pid) taken++;
+            });
+        });
+    }, 250);
+    timer.unref();
+    return {
+        count: () => taken,
+        stop() {
+            clearInterval(timer);
+            return taken;
+        },
+    };
+}
+
 // --------------------------------------------------------------- plugin build
 
 /**
@@ -165,7 +288,7 @@ export async function buildPlugin(outDir) {
         logLevel: 'silent',
         treeShaking: true,
         // docs/ai.md is bundled as text (the AI server's guide), the film's poster of What's new as a data: URL, as esbuild.config.mjs does.
-        loader: { '.md': 'text', '.jpg': 'dataurl' },
+        loader: { '.md': 'text', '.jpg': 'dataurl', '.webp': 'dataurl' },
         plugins: [lazyNodeModules],
         outfile: path.join(outDir, 'main.js'),
     });
@@ -217,8 +340,9 @@ export async function importTs(entry) {
  *   fresh       true (default): wipe the vault and the profile first
  *   appConfig   merged into .obsidian/app.json
  *   corePlugins merged into .obsidian/core-plugins.json (see CORE_PLUGINS)
+ *   show        true: the app as it is, its windows visible; false (default, unless ETZ_SHOW=1): quiet windows (see installApp)
  */
-export async function prepare({ workDir, plugin = process.env.ETZ_MEDIA_PLUGIN || 'source', theme = 'light', pluginData = {}, notes = {}, fresh = true, appConfig = {}, corePlugins = {} } = {}) {
+export async function prepare({ workDir, plugin = process.env.ETZ_MEDIA_PLUGIN || 'source', theme = 'light', pluginData = {}, notes = {}, fresh = true, appConfig = {}, corePlugins = {}, show = SHOW_WINDOWS } = {}) {
     if (!workDir) throw new Error('prepare: workDir is required');
     workDir = path.resolve(workDir);
     const home = os.homedir();
@@ -237,9 +361,9 @@ export async function prepare({ workDir, plugin = process.env.ETZ_MEDIA_PLUGIN |
     if (fresh) {
         fs.rmSync(vault, { recursive: true, force: true });
         if (fs.existsSync(userData)) {
-            // The copied asar (27 MB) is kept; everything else of the profile goes.
+            // The copied asar (27 MB, in app/ behind the quiet loader) is kept; everything else of the profile goes.
             for (const name of fs.readdirSync(userData)) {
-                if (!/^obsidian-.*\.asar$/.test(name)) fs.rmSync(path.join(userData, name), { recursive: true, force: true });
+                if (!/^obsidian-.*\.asar$/.test(name) && name !== 'app') fs.rmSync(path.join(userData, name), { recursive: true, force: true });
             }
         }
     }
@@ -282,12 +406,8 @@ export async function prepare({ workDir, plugin = process.env.ETZ_MEDIA_PLUGIN |
     }
     if (!fs.readdirSync(vault).some((n) => n.endsWith('.md'))) fs.writeFileSync(path.join(vault, 'Start.md'), '');
 
-    // Profile: the app package and the vault list.
-    const asar = newestAsar();
-    if (asar) {
-        const dest = path.join(userData, path.basename(asar));
-        if (!fs.existsSync(dest) || fs.statSync(dest).size !== fs.statSync(asar).size) fs.copyFileSync(asar, dest);
-    }
+    // Profile: the app package (quiet unless shown) and the vault list.
+    installApp(userData, { show });
     const vaultId = crypto.createHash('sha1').update(vault).digest('hex').slice(0, 16);
     writeJson(path.join(userData, 'obsidian.json'), { vaults: { [vaultId]: { path: vault, ts: Date.now(), open: true } }, updateDisabled: true });
     return { workDir, vault, userData, pluginDir, vaultId };
@@ -608,6 +728,10 @@ function keyDef(name) {
  *   theme, plugin, pluginData, notes, fresh, appConfig, corePlugins   see prepare()
  *   sidebars    false (default) collapses both sidebars
  *   shield      true (default): the window ignores the real mouse and stays behind other windows (see shield())
+ *   show        true: visible windows that may take the focus; default false (quiet windows that never do), or ETZ_SHOW=1
+ *   opaque      true: quiet windows that are not see-through (still no focus, no Dock icon, click-through). Needed
+ *               for a picture taken while a mouse button is held: an invisible window loses the page's pointer
+ *               capture when a picture is taken, which ends a drag before it is pictured
  *   ignoreErrors   RegExp[] of console errors that do not count
  *   quiet       no progress lines on stderr
  */
@@ -640,7 +764,9 @@ export async function launch(options = {}) {
         fresh: options.fresh !== false,
         appConfig: options.appConfig,
         corePlugins: options.corePlugins,
+        show: options.show === undefined ? SHOW_WINDOWS : !!options.show,
     });
+    const quietWindows = !(options.show === undefined ? SHOW_WINDOWS : options.show);
 
     const logFile = path.join(workDir, 'obsidian.log');
     const logFd = fs.openSync(logFile, 'w');
@@ -660,9 +786,12 @@ export async function launch(options = {}) {
             '-AppleShowScrollBars',
             'WhenScrolling',
         ],
-        { stdio: ['ignore', logFd, logFd] }
+        // Quiet windows that stay opaque (options.opaque): the loader reads this.
+        { stdio: ['ignore', logFd, logFd], env: { ...process.env, ETZ_QUIET_OPAQUE: options.opaque ? '1' : '0' } }
     );
     fs.closeSync(logFd);
+    // How often the test Obsidian was the front app (quiet windows: never). The smoke test checks it at the end.
+    const focus = watchFocus(child.pid);
     let exited = false;
     child.on('exit', (code, signal) => {
         exited = true;
@@ -689,6 +818,7 @@ export async function launch(options = {}) {
     };
 
     async function quit() {
+        focus.stop();
         process.removeListener('exit', killOnExit);
         process.removeListener('SIGINT', onSignal);
         process.removeListener('SIGTERM', onSignal);
@@ -1506,6 +1636,9 @@ export async function launch(options = {}) {
         frames,
         sleep,
         waitFor,
+        // quiet windows: whether they are on, and how often the test Obsidian was the front app so far
+        quietWindows,
+        focusTaken: () => focus.count(),
         // errors
         errors,
         clearErrors: () => errors.splice(0, errors.length),

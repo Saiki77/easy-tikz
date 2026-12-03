@@ -18,6 +18,12 @@ Click any chart to open it. Everything is connected: drag a line, a point or a l
 
 **+ Add** holds a wide range of ready-made parts, sorted into groups and found by search: regions, curves and lines, crossings, corners and the optimum of a region, arrows and braces, data with a regression line, probability, Riemann sums, slope fields, values and vectors, linear algebra, motion, iterations, coloured planes, labels, sliders and templates.
 
+### Labels where they read best
+
+<img src="docs/media/readme/labels.webp" alt="The editor with the chart of a throw, h(x) = 1.2x − 0.15x². The title Path of a throw is being dragged into the plot inside a dashed ring, a faint box shows where the chart would put it, and the menu of the function card offers Numbers to sliders: all numbers (1.2, 0.15), 1.2 to slider a, 0.15 to slider b and the exponent 2 to slider c." width="100%">
+
+Drag the title, an axis name, the legend or any label to where it reads best, and the PDF puts it there too. The ⋯ menu of a card turns the numbers of a formula into sliders, all at once or one by one.
+
 ### Charts that move
 
 <img src="docs/media/v6-motion.png" alt="Two charts. The damped pendulum: arrows coloured by length, particles flowing along them, and the rest points labelled stable spiral and saddle. The Lorenz attractor in 3D, its two wings coloured by time from blue through purple to orange." width="100%">
@@ -54,6 +60,24 @@ Click a curve and ask: where is f ≤ 0, where do f and g cross, the tangent her
 
 Sets, maps, intervals, inequalities, matrices, recurrences and sums in your notes open a chart too, with g taken from the note.
 
+### Text beside your charts
+
+<img src="docs/media/readme/columns.webp" alt="A note about projectile motion. The chart of the throw, h(x) = x − 0.0981x², sits on the right; beside it the text with the formula of the path; under the chart two rows with the x and y components of the start speed and the range R = 10.2 m. After a rule the text runs across the whole page again." width="100%">
+
+Align a chart left or right, and the text after it becomes a column beside it. Rows under the chart hold formulas, remarks and sources, in Reading view and Live Preview.
+
+### Resize like a pane
+
+<img src="docs/media/readme/resize.webp" alt="The same note while the left edge of the chart is dragged: handles on the chart's edges and corners, a dashed line between the chart and the text beside it, and a readout that says 10.8 × 7 cm · 59 % · text beside." width="100%">
+
+Hover a chart for handles. A corner scales it; an edge changes its paper, so ticks, legend and labels lay out again and nothing stretches.
+
+### Try a change right in the note
+
+<img src="docs/media/readme/note-drag.webp" alt="A note with the curve f(x) = 2 sin(x) dragged up and to the right: its place before the drag is dashed, a hint shows the new formula f: 2sin(x − 1) + 0.26, and the reset icon sits at the top left of the chart." width="100%">
+
+Drag a curve, line, point or label of a chart in your note, as in the editor. Nothing is saved, and the reset icon takes it back.
+
 ### Values, sums and iterations
 
 <img src="docs/media/v6-iterate.png" alt="Four charts. The Taylor polynomial of sin(x) as a sum with n on a slider, hugging the sine. The 7th roots of unity joined into a heptagon, each labelled. The cobweb of the logistic map at r = 3.7. The bifurcation diagram of the logistic map from r = 2.5 to 4." width="100%">
@@ -78,6 +102,12 @@ Any number can be a slider. Sliders with the same name move together in all char
 
 Solid surfaces, coloured by height, turn under your pointer and follow their sliders: about 60 frames per second for a typical surface, above 30 with 14,400 polygons. The PDF draws the same picture.
 
+### Hills, valleys and saddles
+
+<p align="center"><img src="docs/media/readme/extrema.webp" alt="The surface f(x, y) = x³ − 3x − y³ + 3y in 3D, coloured by height from dark blue to yellow, with its four critical points marked and labelled: max (−1, 1, 4), min (1, −1, −4) and the saddle points (1, 1, 0) and (−1, −1, 0)." width="600"></p>
+
+Add "with its extrema" to a surface, and its minima, maxima and saddle points are marked, with their values if you like. They follow the sliders, and the PDF marks the same points.
+
 ### Data, probability and calculus
 
 <img src="docs/media/readme/pictures.png" alt="Four charts. Points from a table with their regression line y = 4.14x + 47.7, R² = 0.99. A normal distribution with P(−1 ≤ X ≤ 1) = 0.683 shaded. The left Riemann sum of x² with 6 parts, 2.037, next to the integral 2.667. The slope field of y′ = x − y with the solution through a point." width="100%">
@@ -98,7 +128,7 @@ The Help tab starts with Start here and New in 6, then 79 short guides by topic.
 
 ---
 
-[Plugin page in Obsidian](https://community.obsidian.md/plugins/easy-tikz) · **79 step-by-step guides** in the Help tab and [on GitHub](docs/guides/README.md) · [What's new in 6.0](docs/whats-new.md) · [Make charts with AI](docs/ai.md) · [Reference](docs/reference.md) · [Changelog](CHANGELOG.md)
+[Plugin page in Obsidian](https://community.obsidian.md/plugins/easy-tikz) · **79 step-by-step guides** in the Help tab and [on GitHub](docs/guides/README.md) · [What's new in 6.3](docs/whats-new.md) · [Make charts with AI](docs/ai.md) · [Reference](docs/reference.md) · [Changelog](CHANGELOG.md)
 
 **Privacy:** nothing goes to the internet, and there is no telemetry. The one exception: the 6.0 film in What's new loads from YouTube (`youtube-nocookie.com`) when you press Play, and not before. AI access (off by default) answers on `127.0.0.1` only, with your token. [All details](docs/reference.md#privacy-and-permissions)
 

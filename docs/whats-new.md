@@ -2,6 +2,30 @@
 
 [Overview](../README.md) · [Guides](guides/README.md) · [Reference](reference.md) · [Changelog](../CHANGELOG.md)
 
+## 6.3: charts you shape right in the note
+
+<p align="center">
+  <img src="media/readme/columns.webp" alt="A note about projectile motion: the chart of the throw aligned right, the text and the formula of the path beside it, and two rows under the chart with the components of the start speed and the range." width="100%">
+</p>
+
+- **Charts as columns.** A chart aligned left or right that leaves room beside it gets the text after it as a column, as tall as the chart and its rows; a `---` or the next chart ends it too. The **+** beside a chart that stands alone makes it a column, the **×** on the dividing line ends it, and the grip at the bottom of the dividing line chooses where it ends (`%% column end %%`). Setting **Text beside narrow charts**. [Charts as columns](reference.md#charts-as-columns-63)
+- **Rows under a chart.** Markdown under a chart, in its column and at its width: the **+** under the chart adds a row, a click writes in it. In the block: `text below:`. [Rows under a chart](reference.md#rows-under-a-chart-63)
+- **Resize like a pane.** Handles on the edges and corners of a chart in a note: a corner scales the picture, an edge changes the chart's paper (`size 9.2 x 7`), so ticks, legend and labels lay out again and nothing stretches. The width snaps to half the note; a double click goes back. [Resize like a pane](reference.md#resize-like-a-pane-63)
+- **Drag charts in your notes.** A drag on a curve, line, point or label of a 2D chart in a note changes it as in the editor. Nothing is written to the note, and the reset icon at the chart's top left takes it back. Setting **Drag charts in notes**. [Drag to edit](reference.md#drag-to-edit)
+- **Move labels.** In the editor, drag the title, an axis name, the legend or the label of an object where it reads best: the block gets `place the x axis name at (4.6, 1.2)`, the PDF puts it at the same place, and a double click gives it back. [Move labels](reference.md#move-labels-63)
+- **Numbers to sliders.** The ⋯ menu of a card lists the numbers of its object: **All numbers** makes each a slider, or one at a time; a plane has **Height to a slider**. One undo step. [Sliders and live values](reference.md#sliders-and-live-values)
+- **Extrema of surfaces.** `with its extrema` marks the minima, maxima and saddle points of a 3D surface, `with its extrema and their values` writes their coordinates; they follow the sliders and the PDF marks them too. [Plot](reference.md#plot)
+- **Also new.** A surface without a range of its own fills the chart's x and y range (and is clipped to the box, as in the PDF), axis names and the title stay inside the chart, and the AI tools know the layout in the note ([Layout in the note](ai.md#layout-in-the-note-63-columns-rows-size-and-labels)).
+- **What's new** shows only what is new since the popup you saw: an update from any 6.0, 6.1 or 6.2 release shows the five slides of 6.3, with the surface turning live.
+
+```easy-tikz
+3d
+turning
+show x from -2 to 2, y from -2 to 2 and z from -4.5 to 4.5
+box 1 x 1 x 0.6
+plot $f(x, y) = x^3 - 3x - y^3 + 3y$ in viridis, opacity 1, mesh 0, with its extrema and their values
+```
+
 ## 6.0: every idea deserves a picture
 
 Watch the 6.0 film on [YouTube](https://www.youtube.com/watch?v=X--vCnK-u7Q) (2:21).

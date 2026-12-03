@@ -1,16 +1,22 @@
 /*
  * "What's new" popup for people who updated (when it opens: main.ts and
- * src/whatsnew.ts; what it says: src/whatsnew.ts). A slideshow of 6.0: one
- * feature per slide, its live chart filling a 16:9 stage, then the film.
+ * src/whatsnew.ts; what it says: src/whatsnew.ts). A slideshow, one
+ * feature per slide on a 16:9 stage, newest first: the slides of 6.3, then
+ * those of 6.0 with the film. An update shows only the slides newer than
+ * the popup the reader saw (slidesFor); the command and the Help link show
+ * all.
  *
- *   header      "Easy Graphs Charts and TikZ 6" and the button "Watch the
- *               film 2:21" (to the last slide, and the film plays)
- *   slide       the stage (the live chart with its player or sliders; on
- *               the Ask slide a chart that asks its questions when a curve
- *               is clicked; on the last slide the film's poster), then a
- *               small accent label, the title, one line and Try it (the
- *               slide's chart in the editor)
- *   footer      the dots (one per slide), n / 7, Back and Next (Done on the
+ *   header      "Easy Graphs Charts and TikZ 6" (all slides) or "What's new
+ *               in 6.3" (the slides of one release), and the button "Watch
+ *               the film 2:21" when the film is among the slides (to its
+ *               slide, and the film plays)
+ *   slide       the stage (a live chart with its player or sliders; on the
+ *               Ask slide a chart that asks its questions when a curve is
+ *               clicked; a picture of the plugin in a note or the editor;
+ *               on the film slide the film's poster), then a small accent
+ *               label, the title, one line and Try it (the slide's chart in
+ *               the editor)
+ *   footer      the dots (one per slide), n / N, Back and Next (Done on the
  *               last slide); the arrow keys move between the slides
  *
  * A slide is built when it is first shown. The charts are drawn by the
@@ -29,12 +35,24 @@ import type { Parameter } from '../types';
 import { RenderLayout, DrawnScene, SVGRenderer } from '../renderer';
 import { AskController, svgBoxOf } from '../notes6/askHost';
 import { openAskMenu } from '../notes6/askMenu';
-import { WHATS_NEW_CHANGELOG, WHATS_NEW_FILM, WHATS_NEW_FILM_SLIDE, WHATS_NEW_SLIDES, WHATS_NEW_TITLE, WhatsNewSlide, whatsNewChartOf } from '../whatsnew';
+import { WHATS_NEW_CHANGELOG, WHATS_NEW_FILM, WhatsNewSlide, slidesFor, whatsNewChartOf, whatsNewHeading } from '../whatsnew';
 import { TextButtonHandle, textButton, trapEscape, uniqueId, visuallyHidden } from './kit';
 import { LiveChart, LiveChartOptions } from './liveChart';
 import { t } from '../i18n';
-// The film's poster: a JPEG inside main.js (esbuild's dataurl loader), so showing it loads nothing.
+// The film's poster and the pictures of 6.3: inside main.js (esbuild's dataurl loader), so showing them loads nothing.
 import FILM_POSTER from './assets/film-poster.jpg';
+import PICTURE_COLUMNS from './assets/whatsnew-columns.webp';
+import PICTURE_RESIZE from './assets/whatsnew-resize.webp';
+import PICTURE_NOTE_DRAG from './assets/whatsnew-note-drag.webp';
+import PICTURE_LABELS from './assets/whatsnew-labels.webp';
+
+/** The pictures of the slides (WhatsNewSlide.picture), by file name. */
+const PICTURES: Readonly<Record<string, string>> = {
+    'whatsnew-columns.webp': PICTURE_COLUMNS,
+    'whatsnew-resize.webp': PICTURE_RESIZE,
+    'whatsnew-note-drag.webp': PICTURE_NOTE_DRAG,
+    'whatsnew-labels.webp': PICTURE_LABELS,
+};
 
 /** What the buttons of the popup do; the caller decides (a new editor, or the editor the popup was opened from). */
 export interface WhatsNewActions {
@@ -48,6 +66,12 @@ export interface WhatsNewActions {
 
 export interface WhatsNewOptions {
     actions: WhatsNewActions;
+    /**
+     * The version of the popup the reader saw last (an update): only the
+     * slides of later releases show. None (the command, the Help link, a
+     * user from before the record): all slides.
+     */
+    seen?: string;
     /** Runs once the popup is on screen: main.ts records right away that it was seen. */
     onShown?: () => void;
     /** Runs when the popup closed, whatever closed it. */
@@ -56,6 +80,8 @@ export interface WhatsNewOptions {
 
 export class WhatsNewModal extends Modal {
     private readonly opts: WhatsNewOptions;
+    /** The slides this popup shows, newest first. */
+    private readonly slides: WhatsNewSlide[];
     /** The slides built so far (a slide is built when it is first shown), and what moves on them. */
     private readonly slideEls = new Map<number, HTMLElement>();
     private readonly lives = new Map<number, LiveChart>();
@@ -75,6 +101,8 @@ export class WhatsNewModal extends Modal {
     constructor(app: App, opts: WhatsNewOptions) {
         super(app);
         this.opts = opts;
+        const shown = slidesFor(opts.seen);
+        this.slides = shown.length ? shown : slidesFor();
     }
 
     onOpen() {
@@ -82,23 +110,27 @@ export class WhatsNewModal extends Modal {
         modalEl.addClass('etz-whatsnew', 'etz-tokens');
         contentEl.empty();
 
-        // --- the header: the name with its version, and the film
+        // --- the header: the name with its version (or what's new in a release), and the film when it is among the slides
         titleEl.empty();
         titleEl.addClass('etz-whatsnew-title');
         titleEl.id = uniqueId('whatsnew-title');
-        const words = WHATS_NEW_TITLE.split(' ');
-        const version = words.pop() || '';
-        titleEl.appendText(words.join(' ') + ' ');
-        titleEl.createSpan({ cls: 'etz-whatsnew-version', text: version });
-        const film = (titleEl.parentElement ?? modalEl).createEl('button', { cls: 'etz-whatsnew-film', attr: { type: 'button' } });
-        setIcon(film.createSpan({ cls: 'etz-whatsnew-film-dot', attr: { 'aria-hidden': 'true' } }), 'play');
-        film.createSpan({ text: t('panels.whatsNew.watchFilm') });
-        film.createSpan({ cls: 'etz-whatsnew-film-length', text: WHATS_NEW_FILM.length });
-        // A click: the film may play at once.
-        film.addEventListener('click', () => {
-            this.show(WHATS_NEW_FILM_SLIDE);
-            this.film?.play();
-        });
+        const heading = whatsNewHeading(this.slides);
+        titleEl.appendText(heading.before);
+        if (heading.version) titleEl.createSpan({ cls: 'etz-whatsnew-version', text: heading.version });
+        if (heading.after) titleEl.appendText(heading.after);
+        const filmSlide = this.slides.findIndex((x) => x.id === 'film');
+        let film: HTMLButtonElement | null = null;
+        if (filmSlide >= 0) {
+            film = (titleEl.parentElement ?? modalEl).createEl('button', { cls: 'etz-whatsnew-film', attr: { type: 'button' } });
+            setIcon(film.createSpan({ cls: 'etz-whatsnew-film-dot', attr: { 'aria-hidden': 'true' } }), 'play');
+            film.createSpan({ text: t('panels.whatsNew.watchFilm') });
+            film.createSpan({ cls: 'etz-whatsnew-film-length', text: WHATS_NEW_FILM.length });
+            // A click: the film may play at once.
+            film.addEventListener('click', () => {
+                this.show(filmSlide);
+                this.film?.play();
+            });
+        }
         this.filmButton = film;
 
         // --- the slides: one feature each, shown big
@@ -108,9 +140,10 @@ export class WhatsNewModal extends Modal {
         // --- the footer, outside the scrolling content: where you are, and the way on
         const actions = modalEl.createDiv({ cls: 'etz-whatsnew-actions' });
         this.actionsEl = actions;
-        const count = WHATS_NEW_SLIDES.length;
-        const dots = actions.createDiv({ cls: 'etz-whatsnew-dots' });
-        this.dots = WHATS_NEW_SLIDES.map((x, i) => {
+        const count = this.slides.length;
+        // One slide: no dots and no "1 / 1".
+        const dots = actions.createDiv({ cls: count > 1 ? 'etz-whatsnew-dots' : ['etz-whatsnew-dots', 'tikz-hidden'] });
+        this.dots = this.slides.map((x, i) => {
             const dot = dots.createEl('button', {
                 cls: 'etz-whatsnew-dot',
                 attr: { type: 'button', 'aria-label': t('panels.whatsNew.goTo', { n: i + 1, count, title: x.title }) },
@@ -118,7 +151,7 @@ export class WhatsNewModal extends Modal {
             dot.addEventListener('click', () => this.show(i));
             return dot;
         });
-        this.counter = actions.createSpan({ cls: 'etz-whatsnew-counter', attr: { 'aria-hidden': 'true' } });
+        this.counter = actions.createSpan({ cls: count > 1 ? 'etz-whatsnew-counter' : ['etz-whatsnew-counter', 'tikz-hidden'], attr: { 'aria-hidden': 'true' } });
         actions.createDiv({ cls: 'etz-whatsnew-spacer' });
         this.back = textButton(actions, { text: t('panels.whatsNew.back'), icon: 'arrow-left', onClick: () => this.show(this.index - 1) });
         this.next = textButton(actions, {
@@ -137,12 +170,14 @@ export class WhatsNewModal extends Modal {
         });
 
         this.show(0, true);
-        // Next has the focus, not the film in the header (Obsidian focuses the first button of a modal after onOpen);
+        // Next has the focus, not the film in the header or the first dot (Obsidian focuses the first button of a
+        // modal after onOpen: the film when it shows, else the first dot, which then wore a focus ring);
         // the top of the popup stays in view (focusing a button at the bottom would scroll a low window).
         const next = this.next.el;
         next.focus({ preventScroll: true });
         window.setTimeout(() => {
-            if (next.isConnected && activeDocument.activeElement === film) next.focus({ preventScroll: true });
+            const active = activeDocument.activeElement;
+            if (next.isConnected && active && (active === film || this.dots.some((dot) => dot === active))) next.focus({ preventScroll: true });
         }, 0);
         contentEl.scrollTop = 0;
         if (this.opts.onShown) this.opts.onShown();
@@ -169,7 +204,7 @@ export class WhatsNewModal extends Modal {
 
     /** Show slide `i` (built the first time); the slide left stops what it started. */
     private show(i: number, first = false) {
-        const count = WHATS_NEW_SLIDES.length;
+        const count = this.slides.length;
         const deck = this.deck;
         if (!deck || i < 0 || i >= count) return;
         const from = this.index;
@@ -178,7 +213,7 @@ export class WhatsNewModal extends Modal {
             openAskMenu()?.close();
             this.slideEls.get(from)?.addClass('tikz-hidden');
             this.lives.get(from)?.pause();
-            if (WHATS_NEW_SLIDES[from].id === 'film') this.film?.stop();
+            if (this.slides[from].id === 'film') this.film?.stop();
         }
         this.index = i;
         let el = this.slideEls.get(i);
@@ -206,14 +241,14 @@ export class WhatsNewModal extends Modal {
         if (ask) return ask.chart();
         const live = this.lives.get(this.index);
         if (live) return live.chart();
-        const text = WHATS_NEW_SLIDES[this.index]?.chart;
+        const text = this.slides[this.index]?.chart;
         return text ? whatsNewChartOf(text) : null;
     }
 
     /** A slide: the stage with its live chart (or the film), then the label, the title, the line and its buttons. */
     private buildSlide(deck: HTMLElement, i: number): HTMLElement {
-        const x = WHATS_NEW_SLIDES[i];
-        const count = WHATS_NEW_SLIDES.length;
+        const x = this.slides[i];
+        const count = this.slides.length;
         const el = deck.createDiv({ cls: ['etz-whatsnew-slide', `mod-${x.id}`], attr: { role: 'group', 'aria-roledescription': t('panels.whatsNew.slide') } });
         // Its name in hidden text (an aria-label would show as a tooltip over the whole slide).
         const name = visuallyHidden(el, t('panels.whatsNew.goTo', { n: i + 1, count, title: x.title }));
@@ -222,6 +257,7 @@ export class WhatsNewModal extends Modal {
         const stage = el.createDiv({ cls: ['etz-whatsnew-stage', `mod-${x.id}`] });
         try {
             if (x.id === 'film') this.film = new FilmPlayer(stage);
+            else if (x.picture) this.demoPicture(stage, x);
             else if (x.id === 'ask') this.demoAsk(stage, x, i);
             else if (x.chart) this.demoChart(stage, x, i);
         } catch (e) {
@@ -244,7 +280,7 @@ export class WhatsNewModal extends Modal {
             setIcon(link.createSpan({ cls: 'etz-whatsnew-youtube-icon', attr: { 'aria-hidden': 'true' } }), 'external-link');
             textButton(buttons, { text: t('panels.whatsNew.film.help'), icon: 'book-open', onClick: () => this.run((a) => a.openGuides()) });
             textButton(buttons, { text: t('panels.whatsNew.film.changelog'), onClick: () => window.open(WHATS_NEW_CHANGELOG, '_blank') });
-        } else {
+        } else if (x.chart) {
             const tryIt = textButton(buttons, {
                 text: t('panels.whatsNew.tryIt'),
                 cls: 'etz-whatsnew-try',
@@ -256,6 +292,14 @@ export class WhatsNewModal extends Modal {
             tryIt.el.setAttr('aria-label', t('panels.whatsNew.tryItLabel'));
         }
         return el;
+    }
+
+    /** A picture of the plugin in a note or the editor, filling the stage (bundled in main.js: nothing loads). */
+    private demoPicture(stage: HTMLElement, x: WhatsNewSlide) {
+        const src = x.picture ? PICTURES[x.picture] : undefined;
+        if (!src) throw new Error(x.picture ?? x.id);
+        stage.addClass('mod-picture');
+        stage.createEl('img', { cls: 'etz-whatsnew-picture', attr: { src, alt: x.alt, draggable: 'false' } });
     }
 
     /** A live chart filling the stage, with its player (steps, the clock) or its sliders under it. */

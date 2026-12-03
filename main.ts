@@ -14,7 +14,7 @@ import { issueText, mergeViewErrors } from './src/issues';
 import { cloneData, errorText, fitPixelScale } from './src/util';
 import { IconButtonHandle, LiveSliderHandle, confirmDialog, iconButton, liveSlider, textButton, uniqueId, visuallyHidden } from './src/ui/kit';
 import { WhatsNewActions, WhatsNewModal } from './src/ui/whatsNewModal';
-import { WHATS_NEW_VERSION, chartScanRank, hasEasyTikzBlock, needsVaultCheck, shouldShowWhatsNew, whatsNewSeen } from './src/whatsnew';
+import { WHATS_NEW_VERSION, chartScanRank, hasEasyTikzBlock, needsVaultCheck, seenVersion, shouldShowWhatsNew, whatsNewSeen } from './src/whatsnew';
 import { AiServer, Http } from './src/ai/server';
 import { VaultChartHost } from './src/ai/vaultHost';
 import { AI_APPS, agentsSection, mcpUrl, mergeAgentsSection, newToken, shownSnippet } from './src/ai/connect';
@@ -583,9 +583,10 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         // "What's new" for people who updated (src/whatsnew.ts). Nothing is written during onload.
         const enabled = this.data.showWhatsNew !== false;
         if (shouldShowWhatsNew(stored, WHATS_NEW_VERSION, enabled)) {
-            // Stored data without a record of the popup: an update.
+            // Stored data without a record of this popup: an update. Only the slides newer than the popup seen last show.
+            const seen = seenVersion(stored);
             this.app.workspace.onLayoutReady(() => {
-                if (!this.unloaded && !this.whatsNew) this.showWhatsNew();
+                if (!this.unloaded && !this.whatsNew) this.showWhatsNew(undefined, seen);
             });
         } else if (needsVaultCheck(stored, WHATS_NEW_VERSION, enabled)) {
             // No stored data: a fresh install, or a 3.x user who never changed a setting. Charts in the vault tell.
@@ -656,10 +657,13 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
     /**
      * Open the "What's new" popup. `actions` lets the editor's Help tab keep
      * the popup's buttons in that editor; by default they open a new editor.
+     * `seen`: the version of the popup seen last (an update shows only the
+     * slides after it); none shows all (the command, the Help link).
      */
-    showWhatsNew(actions?: WhatsNewActions) {
+    showWhatsNew(actions?: WhatsNewActions, seen?: string) {
         this.whatsNew?.close();
         const modal = new WhatsNewModal(this.app, {
+            seen,
             actions: actions ?? {
                 tryExample: (chart) => {
                     const editor = new TikzModal(this.app, this);

@@ -11,6 +11,7 @@ import { NO_WORDS } from '../src/text/words';
 import { canonical } from '../src/chartdata';
 import { GUIDES, guideById } from '../src/guides';
 import { tIn } from '../src/i18n';
+import type { MessageKey } from '../src/i18n/en';
 import { issueText } from '../src/issues';
 import { LABEL_LOCALS } from '../src/mathcontext';
 import { computeScene2D, computeScene3D, labelMetricsFor, SceneIssue } from '../src/scene';
@@ -26,10 +27,12 @@ import {
     WHATS_NEW_CHANGELOG,
     WHATS_NEW_CHAOS_CHART,
     WHATS_NEW_CHART_TEXT,
+    WHATS_NEW_EXTREMA_CHART,
     WHATS_NEW_FILM,
     WHATS_NEW_FILM_SLIDE,
     WHATS_NEW_FLOW_CHART,
     WHATS_NEW_ICONS,
+    WHATS_NEW_LABELS_CHART,
     WHATS_NEW_ML_GUIDE,
     WHATS_NEW_SLIDER,
     WHATS_NEW_SLIDES,
@@ -41,9 +44,13 @@ import {
     hasEasyTikzBlock,
     isFreshInstall,
     needsVaultCheck,
+    seenVersion,
+    shortVersion,
     shouldShowWhatsNew,
+    slidesFor,
     whatsNewChart,
     whatsNewChartOf,
+    whatsNewHeading,
     whatsNewSeen,
 } from '../src/whatsnew';
 
@@ -139,7 +146,9 @@ test('whats new: the record is a version, compared by number', () => {
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '4.10.0' }, '4.2.0', true), false, 'a later popup was seen (downgrade)');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '4.1.9' }, '4.2.0', true), true, 'an older popup was seen');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '4.2.0' }, '5.0.0', true), true, 'new content raises the version');
-    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '5.0.0' }, V, true), true, 'who saw the popup of 5.0 sees the one of 6.0');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '5.0.0' }, V, true), true, 'who saw the popup of 5.0 sees the one of 6.3');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.0.0' }, V, true), true, 'who saw the popup of 6.0 (every 6.0 to 6.2.5 user) sees the one of 6.3');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.0' }, V, true), false, 'seen in 6.3: no popup in 6.3.x');
     // Damaged records count as not seen.
     for (const bad of [42, '', '  ', null, true, ['4.2.0']]) {
         assert.equal(shouldShowWhatsNew({ whatsNewSeen: bad }, V, true), true, JSON.stringify(bad));
@@ -168,9 +177,19 @@ const chartOfSlide = (id: string) => whatsNewChartOf(slideById(id).chart ?? '');
 type Tool = { type: string; step?: number; [key: string]: unknown };
 const toolsOf = (chart: Record<string, unknown>) => (chart.tools as Tool[]) ?? [];
 
-test('whats new: seven slides in order, the film last', () => {
-    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.id), ['flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film']);
+const ALL_IDS = ['columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'];
+const NEW_IDS = ['columns', 'resize', 'noteDrag', 'labels', 'extrema'];
+const PICTURE_IDS = ['columns', 'resize', 'noteDrag', 'labels'];
+
+test('whats new: twelve slides, newest first: the five of 6.3, then the seven of 6.0 with the film last', () => {
+    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.id), ALL_IDS);
+    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.since), [...NEW_IDS.map(() => '6.3.0'), ...ALL_IDS.slice(NEW_IDS.length).map(() => '6.0.0')]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.title), [
+        'Text beside your charts',
+        'Resize like a pane',
+        'Try a change right in the note',
+        'Labels where they read best',
+        'Hills, valleys and saddles',
         'Fields that flow',
         'Chaos in 3D',
         'Machine learning',
@@ -180,6 +199,11 @@ test('whats new: seven slides in order, the film last', () => {
         'Every idea deserves a picture',
     ]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.label), [
+        'In your notes',
+        'Drag an edge or a corner',
+        'Drag a curve',
+        'In the editor',
+        'Live: turns in 3D',
         'Live: particles move',
         'Live: draws itself and turns',
         'Live: Python, frame by frame',
@@ -191,15 +215,71 @@ test('whats new: seven slides in order, the film last', () => {
     assert.equal(slideById('film').text, 'See all of 6.0 in two minutes.');
     assert.equal(WHATS_NEW_FILM_SLIDE, WHATS_NEW_SLIDES.length - 1);
     assert.equal(WHATS_NEW_TITLE, 'Easy Graphs Charts and TikZ 6');
-    assert.equal(WHATS_NEW_VERSION, '6.0.0');
-    // Every slide but the film has a live chart; the film has none.
-    for (const x of WHATS_NEW_SLIDES) assert.equal(!!x.chart, x.id !== 'film', `${x.id}: chart ${!!x.chart}`);
+    assert.equal(WHATS_NEW_VERSION, '6.3.0');
+    // The newest slides carry the popup's version: who saw it sees none of them again.
+    assert.equal(compareVersions(WHATS_NEW_SLIDES[0].since, WHATS_NEW_VERSION), 0);
+    for (const x of WHATS_NEW_SLIDES) assert.ok(compareVersions(x.since, WHATS_NEW_VERSION) <= 0, `${x.id} is from after the popup's version`);
+    // The note features show a picture; every other slide but the film a live chart; the labels slide has a chart for Try it.
+    for (const x of WHATS_NEW_SLIDES) {
+        assert.equal(!!x.picture, PICTURE_IDS.includes(x.id), `${x.id}: picture ${x.picture}`);
+        assert.equal(!!x.chart, x.id !== 'film' && x.id !== 'columns' && x.id !== 'resize' && x.id !== 'noteDrag', `${x.id}: chart ${!!x.chart}`);
+        assert.equal(!!x.alt, !!x.picture, `${x.id}: alt text "${x.alt}"`);
+    }
     assert.equal(slideById('fractal').chart, WHATS_NEW_CHART_TEXT);
     assert.equal(slideById('fractal').sliders, 2);
+    assert.equal(slideById('extrema').chart, WHATS_NEW_EXTREMA_CHART);
+    assert.equal(slideById('labels').chart, WHATS_NEW_LABELS_CHART);
+});
+
+test('whats new: an update shows only the slides after the popup seen last, newest first; no record shows all', () => {
+    const ids = (seen?: unknown) => slidesFor(seen).map((x) => x.id);
+    // 6.0 to 6.2.5 recorded the popup of 6.0.
+    assert.deepEqual(ids('6.0.0'), NEW_IDS);
+    for (const seen of ['6.2.5', '6.0', ' 6.0.0 ']) assert.deepEqual(ids(seen), NEW_IDS, seen);
+    // 5.x and 4.x users, and users from before the record, see all twelve.
+    for (const seen of ['5.0.0', '5.2.0', '4.10.0', '4.2.0']) assert.deepEqual(ids(seen), ALL_IDS, seen);
+    for (const seen of [undefined, null, '', '  ', 42, true, ['6.0.0'], {}]) assert.deepEqual(ids(seen), ALL_IDS, JSON.stringify(seen));
+    // Seen already: nothing new (the popup would not open; the command passes no version).
+    assert.deepEqual(ids('6.3.0'), []);
+    assert.deepEqual(ids('7.0.0'), []);
+    // Numbers, not strings: 6.10 is after 6.3.
+    assert.deepEqual(ids('6.10.0'), []);
+    // A new copy each time: the popup may not change the list of all slides.
+    const all = slidesFor();
+    all.pop();
+    assert.equal(WHATS_NEW_SLIDES.length, ALL_IDS.length);
+    // The stored record, as main.ts reads it for an update.
+    assert.equal(seenVersion({ ...DATA_3X, whatsNewSeen: '6.0.0' }), '6.0.0');
+    for (const stored of [null, undefined, DATA_3X, { whatsNewSeen: '' }, { whatsNewSeen: 6 }, 'text', []]) assert.equal(seenVersion(stored), undefined, JSON.stringify(stored));
+    // Every case, as main.ts runs it: an update from 6.2.5 data opens the popup on the 6.3 slides.
+    const from625 = { ...DATA_41, whatsNewSeen: '6.0.0' };
+    assert.equal(shouldShowWhatsNew(from625, V, true), true);
+    assert.deepEqual(ids(seenVersion(from625)), NEW_IDS);
+    // From 5.x data (the popup of 5.0 seen): all slides.
+    const from5 = { ...DATA_41, whatsNewSeen: '5.0.0' };
+    assert.equal(shouldShowWhatsNew(from5, V, true), true);
+    assert.deepEqual(ids(seenVersion(from5)), ALL_IDS);
+});
+
+test('whats new: the title says what is new in 6.3 when only its slides show, in English and Japanese', () => {
+    assert.equal(shortVersion('6.3.0'), '6.3');
+    assert.equal(shortVersion('6.3.1'), '6.3.1');
+    assert.equal(shortVersion('7.0.0'), '7.0');
+    assert.equal(shortVersion('6.3'), '6.3');
+    const text = (h: { before: string; version: string; after: string }) => h.before + h.version + h.after;
+    const all = whatsNewHeading(slidesFor());
+    assert.deepEqual(all, { before: 'Easy Graphs Charts and TikZ ', version: '6', after: '' });
+    const news = whatsNewHeading(slidesFor('6.0.0'));
+    assert.equal(text(news), "What's new in 6.3");
+    assert.equal(news.version, '6.3');
+    assert.equal(tIn('ja', 'panels.whatsNew.titleIn', { version: '6.3' }), '6.3 の新機能');
+    for (const lang of ['en', 'ja'] as const) assert.ok(tIn(lang, 'panels.whatsNew.titleIn').includes('{version}'), `${lang}: the title has no place for the version`);
+    // The slides of two releases but not all: the name with its version, as for all.
+    assert.deepEqual(whatsNewHeading(WHATS_NEW_SLIDES.slice(3, 8)), all);
 });
 
 test('whats new: every line is short, plain and free of em dashes, in English and Japanese', () => {
-    const keys = ['flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
+    const keys = ['columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
     for (const lang of ['en', 'ja'] as const) {
         for (const id of keys) {
             const title = tIn(lang, `panels.whatsNew.${id}.title`);
@@ -213,12 +293,19 @@ test('whats new: every line is short, plain and free of em dashes, in English an
             assert.ok(/[.。]$/.test(text), `${lang}: a sentence ends with a full stop: ${text}`);
             if (id !== 'film') assert.ok(tIn(lang, `panels.whatsNew.${id}.label`).length <= 32, `${lang} label of ${id} too long`);
         }
+        // The pictures say what they show, without the word that makes some themes round a picture.
+        for (const id of PICTURE_IDS) {
+            const alt = tIn(lang, `panels.whatsNew.${id}.alt` as MessageKey);
+            assert.ok(alt.length >= 30 && alt.length <= 400 && !alt.includes(EM_DASH) && !/circle|円形/i.test(alt), `${lang} alt of ${id}: ${alt}`);
+            assert.ok(alt !== `panels.whatsNew.${id}.alt`, `${lang}: no alt text for ${id}`);
+        }
     }
 });
 
 test('whats new: every chart fills a 16:9 stage, the machine learning slide shows the Showcase page', () => {
     for (const x of WHATS_NEW_SLIDES) {
-        if (!x.chart || x.id === 'ml') continue;
+        // The labels slide shows a picture: its chart is what Try it opens.
+        if (!x.chart || x.id === 'ml' || x.picture) continue;
         const chart = whatsNewChartOf(x.chart);
         assert.deepEqual([chart.size_x_cm, chart.size_y_cm], [16, 9], `${x.id}: size`);
     }
@@ -371,11 +458,13 @@ test('whats new: the film plays from YouTube only after a click; the poster ship
         if (file !== 'src/whatsnew.ts') assert.deepEqual(urls(text), [], `${file} names a URL`);
         assert.ok(!/\bfetch\(|requestUrl|XMLHttpRequest|preconnect|dns-prefetch|url\(/.test(text), `${file} loads something`);
     }
-    // The popup makes one picture, the poster (a data: URL in main.js), and one player.
+    // The popup makes two kinds of picture, the poster and the pictures of the slides (data: URLs in main.js), and one player.
     const modal = read('src/ui/whatsNewModal.ts');
     assert.ok(/^import FILM_POSTER from '\.\/assets\/film-poster\.jpg';$/m.test(modal), 'the poster is the bundled picture');
-    assert.equal((modal.match(/createEl\('img'/g) || []).length, 1, 'one picture');
+    assert.equal((modal.match(/createEl\('img'/g) || []).length, 2, 'two pictures');
     assert.ok(/createEl\('img', \{[^}]*src: FILM_POSTER\b/.test(modal), 'its source is the bundled poster');
+    assert.ok(/const src = x\.picture \? PICTURES\[x\.picture\] : undefined;[\s\S]*?createEl\('img', \{[^}]*attr: \{ src, /.test(modal), 'a slide picture comes from the bundled pictures');
+    for (const m of modal.matchAll(/^import \w+ from '([^']+)';$/gm)) assert.ok(!/^https?:/.test(m[1]), `an import from the network: ${m[1]}`);
     assert.equal((modal.match(/createEl\('iframe'/g) || []).length, 1, 'one player');
     // The player is made in FilmPlayer.play, and play() runs only from a click (the poster, the header's button).
     const play = /\n {4}play\(\): void \{\n([\s\S]*?)\n {4}\}\n/.exec(modal);
@@ -389,6 +478,38 @@ test('whats new: the film plays from YouTube only after a click; the poster ship
     assert.ok(poster.length <= 100 * 1024, `the poster is ${poster.length} bytes`);
     assert.deepEqual(jpegSize(poster), { width: 960, height: 540 });
     assert.ok(/'\.jpg': 'dataurl'/.test(read('esbuild.config.mjs')), 'esbuild.config.mjs bundles .jpg as data: URLs');
+});
+
+/** The width and height of a WebP (lossy VP8, lossless VP8L or extended VP8X), from its header. */
+function webpSize(bytes: Buffer): { width: number; height: number } | null {
+    if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return null;
+    const kind = bytes.toString('ascii', 12, 16);
+    if (kind === 'VP8 ') return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+    if (kind === 'VP8L') {
+        const b = bytes.readUInt32LE(21);
+        return { width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+    }
+    if (kind === 'VP8X') return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 };
+    return null;
+}
+
+test('whats new: the pictures of 6.3 are small 16:9 WebPs inside main.js, one per picture slide', () => {
+    const root = process.cwd();
+    const modal = fs.readFileSync(path.join(root, 'src', 'ui', 'whatsNewModal.ts'), 'utf8');
+    const pictures = WHATS_NEW_SLIDES.filter((x) => x.picture).map((x) => x.picture as string);
+    assert.equal(new Set(pictures).size, pictures.length, 'two slides show the same picture');
+    for (const file of pictures) {
+        assert.ok(/^whatsnew-[a-z-]+\.webp$/.test(file), file);
+        const bytes = fs.readFileSync(path.join(root, 'src', 'ui', 'assets', file));
+        assert.deepEqual(webpSize(bytes), { width: 1280, height: 720 }, `${file}: 1280 x 720`);
+        assert.ok(bytes.length >= 8 * 1024 && bytes.length <= 45 * 1024, `${file} is ${bytes.length} bytes (about 15 to 40 KB)`);
+        // Imported from src/ui/assets and listed under its file name, so the popup finds it.
+        const name = new RegExp(`^import (\\w+) from '\\./assets/${file.replace(/\./g, '\\.')}';$`, 'm').exec(modal);
+        assert.ok(name, `the popup does not import ${file}`);
+        assert.ok(modal.includes(`'${file}': ${name[1]},`), `${file} is not in PICTURES`);
+    }
+    assert.ok(/'\.webp': 'dataurl'/.test(fs.readFileSync(path.join(root, 'esbuild.config.mjs'), 'utf8')), 'esbuild.config.mjs bundles .webp as data: URLs');
+    assert.ok(/declare module '\*\.webp'/.test(fs.readFileSync(path.join(root, 'src', 'ui', 'assets', 'assets.d.ts'), 'utf8')), 'TypeScript knows .webp imports');
 });
 
 // ------------------------------------------------------------------ chart
