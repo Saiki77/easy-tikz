@@ -10,6 +10,7 @@ import { EXAMPLES, defaultFunction, defaultTool, migrateSettings } from '../migr
 import { SettingsManager } from '../settings';
 import { MathContext, fmtNum } from '../mathcontext';
 import { Scene2D, SceneIssue, SceneItem2D, computeScene2D, computeScene3D, labelMetricsFor } from '../scene';
+import { surfaceExtrema } from '../extrema3d'; // 6.3
 import { issueText } from '../issues';
 import { marchingGrid } from '../util';
 import { impliedV4, parseLenientJson } from '../blockjson';
@@ -138,6 +139,9 @@ function knownKeys(part: string, defaults: Record<string, Data>): Set<string> {
     if (part === 'surface') {
         keys.add('colormap');
         keys.add('meshOpacity');
+        // 6.3: its minima, maxima and saddle points, with their coordinates
+        keys.add('extrema');
+        keys.add('extremaValues');
     }
     // 6.0 C: the step an object arrives in; a chart's frames and still time; colour maps of the motion tools.
     if (part === 'function' || part === 'surface' || part === 'label' || TOOL_TYPES.includes(part as ToolType)) keys.add('step');
@@ -556,6 +560,14 @@ function checkChart(data: Data, sliders: Record<string, number>): Report {
             }
             L.push(`${source}: z = ${surface.expression}${surface.hidden ? ' (hidden)' : ''}${note}`);
         });
+        // 6.3: the critical points the chart marks (`with its extrema`), as the preview and the export find them.
+        const box = { xmin: config.xmin, xmax: config.xmax, ymin: config.ymin, ymax: config.ymax, zmin: config.zmin, zmax: config.zmax };
+        const extrema = surfaceExtrema(config.functions3D, math, box);
+        issues.push(...extrema.issues);
+        for (const s of extrema.list) {
+            const points = s.points.map((p) => `${p.kind} (${n(p.x)}, ${n(p.y)}, ${n(p.z)})`).join('; ');
+            L.push(`${s.source} with its extrema: ${points || 'no minimum, maximum or saddle point in the box'}${s.found > s.points.length ? ` (${s.found} found, the first ${s.points.length} marked)` : ''}`);
+        }
         // 6.0 AI: per tool (long curves and grids have thousands of segments).
         const v6 = config.tools.some((t) => !['points', 'segment', 'plane3D'].includes(t.type));
         if (v6) L.push(...toolLines3D(config.tools, scene, report6, math));

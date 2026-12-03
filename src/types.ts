@@ -90,7 +90,13 @@ export type Colormap = 'viridis' | 'heat' | 'cool' | 'diverging' | 'rainbow' | '
 
 export interface Function3DParameters {
     expression: string;
+    /**
+     * "min:max" of x (expressions and sliders allowed). Empty follows the
+     * view's x range (6.3: also a surface written without `for x from ...`,
+     * which read as -5:5 before).
+     */
     xDomain: string;
+    /** "min:max" of y; empty follows the view's y range. */
     yDomain: string;
     color: string;
     wireframe: boolean;
@@ -112,6 +118,11 @@ export interface Function3DParameters {
     // 6.0 C
     /** The step it arrives in (src/motion6/steps.ts). */
     step?: number;
+    // 6.3
+    /** Its minima, maxima and saddle points marked (src/extrema3d.ts). Text: `with its extrema`. */
+    extrema?: boolean;
+    /** With `extrema`: their coordinates in the labels, `min (1, -1, -4)`. Text: `with its extrema and their values`. */
+    extremaValues?: boolean;
 }
 
 export interface Annotation {

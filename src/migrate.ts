@@ -996,8 +996,9 @@ function normalizeSurfaces(raw: unknown): Function3DParameters[] {
         if (!isRecord(src)) continue;
         const surface: Function3DParameters = {
             expression: str(src.expression, ''),
-            xDomain: str(src.xDomain, '-5:5'),
-            yDomain: str(src.yDomain, '-5:5'),
+            // 6.3: no range of its own follows the view (it was -5:5, which drew outside a smaller box).
+            xDomain: str(src.xDomain, ''),
+            yDomain: str(src.yDomain, ''),
             color: colorOf(src.color, 'blue'),
             wireframe: bool(src.wireframe, false),
             opacity: opacityOf(src.opacity, 0.7),
@@ -1011,6 +1012,9 @@ function normalizeSurfaces(raw: unknown): Function3DParameters[] {
         if (src.hidden === true) surface.hidden = true;
         const step = keptStep(src); // 6.0 C
         if (step) surface.step = step;
+        // 6.3: its critical points marked, with their values
+        if (src.extrema === true) surface.extrema = true;
+        if (src.extremaValues === true) surface.extremaValues = true;
         out.push(surface);
     }
     return out;
@@ -2536,8 +2540,8 @@ function recipes3D(): Recipe[] {
                 fn: defaultFunction(chartNames(ctx), 'blue'),
                 surface: {
                     expression: '',
-                    xDomain: '-5:5',
-                    yDomain: '-5:5',
+                    xDomain: '',
+                    yDomain: '',
                     color: 'blue',
                     wireframe: false,
                     opacity: 0.7,

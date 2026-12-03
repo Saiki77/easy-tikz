@@ -255,6 +255,7 @@ export const panels = {
     'panels.words.what.filled': 'A function filled to the x-axis',
     'panels.words.what.withItsTangentAt': 'A tangent: with its tangent at a',
     'panels.words.what.withItsExtrema': 'Highs and lows marked',
+    'panels.words.what.theirValues': 'The coordinates of a surface\'s highs, lows and saddle points',
     'panels.words.what.withALegend': 'A legend entry',
     'panels.words.what.withTheLegend': 'A legend entry with its text: with the legend "Demand"',
     'panels.words.what.labelled': 'A label in quotes: labelled "z = {c}"',

@@ -254,6 +254,7 @@ export const panels: Messages<typeof en> = {
     'panels.words.what.filled': 'x 軸まで塗りつぶした関数',
     'panels.words.what.withItsTangentAt': '接線：with its tangent at a',
     'panels.words.what.withItsExtrema': '極値に印を付ける',
+    'panels.words.what.theirValues': '曲面の極大・極小・鞍点の座標',
     'panels.words.what.withALegend': '凡例の項目',
     'panels.words.what.withTheLegend': '文字を指定した凡例の項目：with the legend "Demand"',
     'panels.words.what.labelled': '引用符で囲んだラベル：labelled "z = {c}"',

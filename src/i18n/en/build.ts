@@ -263,6 +263,13 @@ export const build = {
     'build.surface.summaryWireframeColormap': '{formula}, wireframe, {map}',
     'build.surface.mesh': 'Mesh lines',
     'build.surface.meshHint': 'The lines drawn on the surface between its facets. At 0 % the surface is smooth.',
+    // 6.3: the minima, maxima and saddle points of a surface (src/extrema3d.ts)
+    'build.surface.criticalPoints': 'Critical points',
+    'build.surface.showValues': 'Show values',
+    'build.surface.extremaFound':
+        'Found {min, plural, one {# minimum} other {# minima}}, {max, plural, one {# maximum} other {# maxima}} and {saddle, plural, one {# saddle point} other {# saddle points}} in the box.',
+    'build.surface.extremaNone': 'No minimum, maximum or saddle point in the box.',
+    'build.surface.extremaCapped': '{found} found; the first {max} are marked.',
 
     // ---- colour maps by height (src/colormaps.ts; the stored values and the chart words stay English)
     'build.colormap.own': 'Your colour',

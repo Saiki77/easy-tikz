@@ -319,6 +319,8 @@ const OPTION_WORDS = new Set([
     'labelled', 'labeled',
     // 6.0 A: points of a list joined into a polygon, vectors end to end
     'joined', 'tip to tail',
+    // 6.3: a surface's extrema with their coordinates (`with its extrema and their values`)
+    'their values',
 ]);
 
 /** Is this piece an option, in either form (`red`, `in red`, `with its tangent at a`, `numbered`, `key=value`)? */
@@ -534,7 +536,7 @@ const OPTION_HELP: Record<string, string> = {
     segment: 'in a colour, thin, thick, dashed, backwards, labelled "text", hidden',
     text: 'in a colour, small, large, above, below, left, right, center, hidden',
     surface:
-        'in a colour, in a colour map (viridis, heat, cool, diverging, rainbow, greyscale), for x from a to b and y from c to d, opacity 0.7, mesh 0.4, 40 samples, wireframe, hidden',
+        'in a colour, in a colour map (viridis, heat, cool, diverging, rainbow, greyscale), for x from a to b and y from c to d, opacity 0.7, mesh 0.4, 40 samples, wireframe, with its extrema, with its extrema and their values, hidden',
     plane: 'in a colour, opacity 0.25, hidden',
     data: 'hidden',
     dataPlot: 'in a colour, small, large, thin, thick, dashed, opacity 0.35, with coordinates, labelled, labelled "text", hidden',
@@ -720,6 +722,12 @@ function applyKindOption(b: Builder, kind: string, target: Data, opt: Piece): bo
         m = word(/^samples\s+(.+)$/i);
         if (m) return numberOption(b, opt, target, 'samples', m[1]);
         if (lower === 'wireframe') return set(target, 'wireframe', true);
+        // 6.3: its minima, maxima and saddle points; `and their values` writes their coordinates too.
+        if (lower === 'extrema') return set(target, 'extrema', true);
+        if (lower === 'their values') {
+            target.extrema = true;
+            return set(target, 'extremaValues', true);
+        }
         return false;
     }
     if (kind === 'plane') {

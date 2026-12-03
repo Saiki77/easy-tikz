@@ -88,6 +88,116 @@ export function boxFitScale(half: Vec3, azimuth: number, elevation: number, avai
     return Number.isFinite(scale) && scale > 0 ? scale : 0.28 * Math.min(availW, availH);
 }
 
+/** Room the preview keeps free on each side of the space the box fits into (the title, numbers and axis names). */
+export const SCREEN_PADDING = 40;
+
+/** What the preview's camera reads of a chart (a RendererConfig has all of it). */
+export interface ScreenInput {
+    width: number;
+    height: number;
+    xmin: number;
+    xmax: number;
+    ymin: number;
+    ymax: number;
+    zmin: number;
+    zmax: number;
+    rotationZ: number;
+    rotationX: number;
+    zoom3D?: number;
+    /** 6.0 F4: a turning view turns from the chart's azimuth by this many degrees. */
+    turn?: number;
+    boxAspect: string;
+    boxRatio?: unknown;
+}
+
+/** The preview's camera: where a point of the chart lands in the chart's own units (its width x height). */
+export interface ScreenCamera {
+    centerX: number;
+    centerY: number;
+    /** Chart units per preview unit. */
+    scale: number;
+    cosA: number;
+    sinA: number;
+    cosE: number;
+    sinE: number;
+    /** The middle of the box, in data units. */
+    center: Vec3;
+    /** Preview units per data unit (boxFactors). */
+    factors: Vec3;
+}
+
+/**
+ * The preview's camera for a 3D chart (renderer3d.ts draws with it): the box
+ * centred in the chart, filling it as this view shows it. The export reads
+ * it too, to put the labels of marked points on the sides the preview picks.
+ */
+export function screenCamera(c: ScreenInput): ScreenCamera {
+    const availW = c.width - 2 * SCREEN_PADDING;
+    const availH = c.height - 2 * SCREEN_PADDING;
+    const zoom = Math.max(0.1, Math.min(10, c.zoom3D || 1));
+    const turn = typeof c.turn === 'number' && Number.isFinite(c.turn) ? c.turn : 0;
+    const az = ((c.rotationZ + turn) * Math.PI) / 180;
+    const el = (c.rotationX * Math.PI) / 180;
+    // Per-axis normalization (boxFactors): the box and surfaces share this space, centred on 0 with the longest
+    // edge 2: 'equal' a cube, 'true' the proportions of the ranges, 'custom' those of boxRatio.
+    const ranges: Vec3 = [c.xmax - c.xmin || 1, c.ymax - c.ymin || 1, c.zmax - c.zmin || 1];
+    const factors = boxFactors(ranges, c.boxAspect, c.boxRatio);
+    // The box fills the chart as this view shows it (as the PDF's box fills its paper): a long box fills a wide
+    // chart. A cube seen from the default view keeps the size of before (BOX_FILL_*).
+    const half: Vec3 = [Math.abs(factors[0] * ranges[0]) / 2, Math.abs(factors[1] * ranges[1]) / 2, Math.abs(factors[2] * ranges[2]) / 2];
+    let scale = boxFitScale(half, c.rotationZ, c.rotationX, availW, availH) * zoom;
+    // 6.0 F4: a turning view keeps one size all the way round (the smallest fit of its turn).
+    if (c.turn !== undefined) {
+        for (let k = 0; k < 12; k++) scale = Math.min(scale, boxFitScale(half, c.rotationZ + 30 * k, c.rotationX, availW, availH) * zoom);
+    }
+    return {
+        centerX: c.width / 2,
+        centerY: c.height / 2 + SCREEN_PADDING / 2,
+        scale,
+        cosA: Math.cos(az),
+        sinA: Math.sin(az),
+        cosE: Math.cos(el),
+        sinE: Math.sin(el),
+        center: [(c.xmin + c.xmax) / 2, (c.ymin + c.ymax) / 2, (c.zmin + c.zmax) / 2],
+        factors,
+    };
+}
+
+/** Where (x, y, z) lands: sx, sy in chart units, and its depth (larger is farther; see the top of this file). */
+export function screenPoint(cam: ScreenCamera, x: number, y: number, z: number): { sx: number; sy: number; depth: number } {
+    const nx = (x - cam.center[0]) * cam.factors[0];
+    const ny = (y - cam.center[1]) * cam.factors[1];
+    const nz = (z - cam.center[2]) * cam.factors[2];
+    const rx = nx * cam.cosA - ny * cam.sinA;
+    const ry = nx * cam.sinA + ny * cam.cosA;
+    const ry2 = ry * cam.cosE - nz * cam.sinE;
+    const rz2 = ry * cam.sinE + nz * cam.cosE;
+    return { sx: cam.centerX + rx * cam.scale, sy: cam.centerY - rz2 * cam.scale, depth: ry2 };
+}
+
+/**
+ * 6.3: the outline of points on screen, their convex hull, counter-clockwise
+ * from the lowest left one. The preview clips its surfaces to the hull of
+ * the box's corners, as pgfplots clips its plots to the box it draws.
+ */
+export function convexHull<T extends { sx: number; sy: number }>(points: readonly T[]): T[] {
+    const pts = points.filter((p) => Number.isFinite(p.sx) && Number.isFinite(p.sy)).slice().sort((a, b) => a.sx - b.sx || a.sy - b.sy);
+    if (pts.length < 3) return pts;
+    const cross = (o: T, a: T, b: T) => (a.sx - o.sx) * (b.sy - o.sy) - (a.sy - o.sy) * (b.sx - o.sx);
+    const lower: T[] = [];
+    for (const p of pts) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+        lower.push(p);
+    }
+    const upper: T[] = [];
+    for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+        upper.push(p);
+    }
+    return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
 /** Painter's order: farther first, so what is nearer covers it. */
 export function farFirst(a: { depth: number }, b: { depth: number }): number {
     return b.depth - a.depth;

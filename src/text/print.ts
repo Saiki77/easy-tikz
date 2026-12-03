@@ -300,6 +300,9 @@ function surfaceLine(min: Data, full: Data, ctx: Ctx): string {
     o.take('meshOpacity', (v) => (fraction(v) ? `mesh ${v}` : null));
     o.take('samples', (v) => (typeof v === 'number' && Number.isFinite(v) ? `with ${v} samples` : null));
     o.take('wireframe', (v) => (v === true ? 'wireframe' : null));
+    // 6.3: `with its extrema and their values` (the values alone are a field: the words read them as extrema too).
+    o.take('extrema', (v) => (v === true ? 'with its extrema' : null));
+    o.take('extremaValues', (v) => (v === true && min.extrema === true ? 'with their values' : null));
     return withOptions(`plot ${mathText(`${name}(x, y) = ${expr}`, expr)}`, o.finish());
 }
 

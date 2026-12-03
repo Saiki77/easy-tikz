@@ -164,6 +164,8 @@ export const PIECES: readonly Piece[] = [
     piece('filled', 'filled', 'options', 'panels.words.what.filled'),
     piece('with-its-tangent-at', 'with its tangent at', 'options', 'panels.words.what.withItsTangentAt'),
     piece('with-its-extrema', 'with its extrema', 'options', 'panels.words.what.withItsExtrema'),
+    // 6.3: a surface's extrema with their coordinates, `with its extrema and their values`.
+    piece('their-values', 'their values', 'options', 'panels.words.what.theirValues'),
     piece('with-a-legend', 'with a legend', 'options', 'panels.words.what.withALegend'),
     piece('with-the-legend', 'with the legend', 'options', 'panels.words.what.withTheLegend'),
     piece('labelled', 'labelled', 'options', 'panels.words.what.labelled'),

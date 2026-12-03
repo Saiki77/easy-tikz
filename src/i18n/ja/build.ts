@@ -265,6 +265,12 @@ export const build: Messages<typeof en> = {
     'build.surface.summaryWireframeColormap': '{formula}（ワイヤーフレーム、{map}）',
     'build.surface.mesh': 'メッシュ線',
     'build.surface.meshHint': '曲面に描く網目の線です。0 % にすると滑らかな曲面になります。',
+    // 6.3：曲面の極小・極大・鞍点（src/extrema3d.ts）
+    'build.surface.criticalPoints': '臨界点',
+    'build.surface.showValues': '値を表示',
+    'build.surface.extremaFound': '箱の中に極小 {min} 個、極大 {max} 個、鞍点 {saddle} 個があります。',
+    'build.surface.extremaNone': '箱の中に極小・極大・鞍点はありません。',
+    'build.surface.extremaCapped': '{found} 個見つかりました。最初の {max} 個に印を付けています。',
 
     // ---- colour maps by height
     'build.colormap.own': '指定した色',

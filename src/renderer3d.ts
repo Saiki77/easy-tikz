@@ -5,7 +5,7 @@ import { valueDefinitions } from './values/defs';
 import { ArrowHeads, Scene3D, SceneIssue, computeScene3D, edgeLabelSide3D } from './scene';
 import { COLOR_MAP, THICKNESS_MAP, resolveCssColor } from './colors';
 import { colormapCss, colormapRange, colormapRgb, isColormap, rgbCss } from './colormaps';
-import { BOX_EDGES, Vec3, boxFactors, boxFitScale, edgeKind, farFirst, gridLines, stepValues, tickSides, toViewer } from './box3d';
+import { BOX_EDGES, SCREEN_PADDING, convexHull, edgeKind, farFirst, gridLines, screenCamera, stepValues, tickSides, toViewer } from './box3d';
 import { MESH_OPACITY, opacityValue } from './opacity';
 import { AxisTicks, axisTicks } from './ticks';
 import { niceInterval, stripLatex, hexToRgb, rgbStringToRgb } from './util';
@@ -18,12 +18,12 @@ import { EntranceKind, StepEntrance, labelStart, popDelay, riseAt, rippleOpacity
 import type { Tool } from './types';
 // 6.2.1: the axes, one by one (Axis lines, Axis numbers)
 import { CLEAN_COLOURS, CLEAN_VARS, NUMBER_PT } from './look';
+// 6.3
+import { EXTREMUM_RADIUS, KIND_COLOUR, LABEL_HEIGHT, LabelItem, criticalLabel, labelRect, labelWidth, placeLabels, surfaceExtrema } from './extrema3d';
 
 
-const PADDING_TOP = 40;
-const PADDING_RIGHT = 40;
-const PADDING_BOTTOM = 40;
-const PADDING_LEFT = 40;
+/** Room above the box for the title (box3d.ts SCREEN_PADDING on every side). */
+const PADDING_TOP = SCREEN_PADDING;
 
 /** Default surface sampling resolution per axis. */
 const DEFAULT_GRID_SAMPLES = 40;
@@ -70,6 +70,9 @@ const SHADE_LEVELS = 256;
 
 const NO_TOOLS: Scene3D = { points: [], segments: [], planes: [], issues: [], derived: {} };
 
+/** 6.3: renderers made so far, for unique clip path ids. */
+let clipCount = 0;
+
 interface Quad {
     p0x: number; p0y: number;
     p1x: number; p1y: number;
@@ -90,6 +93,22 @@ interface Quad {
      * do not show anti-aliasing seams through the translucent fill.
      */
     plane: number;
+    /**
+     * 6.3: a marked critical point of a surface, painted in depth order with
+     * the facets: the dot's radius, its centre at (p0x, p0y), filled in
+     * `fill` with a ring in `stroke`. Absent for facets and plane cells.
+     */
+    dot?: number;
+}
+
+/** 6.3: the label of a marked critical point, drawn over everything, on the side placeLabels chose. */
+interface ExtremumLabel {
+    /** The left (align 'start'), middle or right end of the text, and its baseline. */
+    x: number;
+    y: number;
+    text: string;
+    color: string;
+    align: 'start' | 'middle' | 'end';
 }
 
 interface SurfaceData {
@@ -393,6 +412,8 @@ export class SVG3DRenderer {
     private canvasScale: [number, number] = [1, 1];
     private dark = false;
     private markerMarks: MarkerMark[] = [];
+    /** 6.3: the labels of the marked critical points of surfaces (their dots are in `quads`). */
+    private extremumLabels: ExtremumLabel[] = [];
     private annotationMarks: TextMark[] = [];
     // 6.0 entrances
     /** The entrances of this frame (null: nothing moves). */
@@ -403,6 +424,11 @@ export class SVG3DRenderer {
 
     /** Box geometry. Refreshed per render via `prepareBox`. */
     private boxCorners: ProjectedPoint[] = [];
+    /** 6.3: the outline of the box on screen (the hull of its corners), which the surfaces are clipped to. */
+    private boxHull: ProjectedPoint[] = [];
+    /** 6.3: the SVG's clip path of the surfaces (its id is unique: two charts in a note must not share it). */
+    private clipPolygon: SVGPolygonElement;
+    private clipId: string;
     private boxEdges: BoxEdge[] = [];
     /** Grid lines on the floor and the back walls, in screen space (see prepareBox). */
     private gridSegments: GridSegment[] = [];
@@ -447,8 +473,19 @@ export class SVG3DRenderer {
         this.backgroundRect.setAttribute('rx', '4');
         this.svg.appendChild(this.backgroundRect);
 
+        // 6.3: the surfaces' clip path, the box's outline (set per render).
+        this.clipId = `etz-3d-clip-${++clipCount}`;
+        const defs = createSvg('defs');
+        const clipPath = createSvg('clipPath');
+        clipPath.setAttribute('id', this.clipId);
+        this.clipPolygon = createSvg('polygon');
+        clipPath.appendChild(this.clipPolygon);
+        defs.appendChild(clipPath);
+        this.svg.appendChild(defs);
+
         this.backAxesGroup = this.makeGroup('tikz-3d-axes-back');
         this.surfaceGroup = this.makeGroup('tikz-3d-surface');
+        this.surfaceGroup.setAttribute('clip-path', `url(#${this.clipId})`);
         this.toolsGroup = this.makeGroup('tikz-3d-tools');
         this.frontAxesGroup = this.makeGroup('tikz-3d-axes-front');
         this.annotationsGroup = this.makeGroup('tikz-3d-annotations');
@@ -493,6 +530,11 @@ export class SVG3DRenderer {
     renderSvg(config: RendererConfig, opts?: { math?: MathContext }) {
         this.prepareScene(config, opts?.math);
         this.updateSurfacePool(this.quads);
+        // 6.3: no outline (a box that does not project): nothing is clipped.
+        if (this.boxHull.length >= 3) {
+            this.clipPolygon.setAttribute('points', this.boxHull.map((p) => `${p.sx.toFixed(2)},${p.sy.toFixed(2)}`).join(' '));
+            this.surfaceGroup.setAttribute('clip-path', `url(#${this.clipId})`);
+        } else this.surfaceGroup.removeAttribute('clip-path');
 
         clearChildren(this.backAxesGroup);
         clearChildren(this.toolsGroup);
@@ -647,37 +689,18 @@ export class SVG3DRenderer {
         // letter-boxed, causing a visible flash between the two paths.
         this.applyRootFitContain(config.width, config.height);
 
-        this.centerX = config.width / 2;
-        this.centerY = config.height / 2 + 20;
-        const availW = config.width - PADDING_LEFT - PADDING_RIGHT;
-        const availH = config.height - PADDING_TOP - PADDING_BOTTOM;
-        const zoom = Math.max(0.1, Math.min(10, config.zoom3D || 1));
-        // 6.0 F4: a turning view turns from the chart's azimuth.
-        const turn = typeof config.turn === 'number' && Number.isFinite(config.turn) ? config.turn : 0;
-        const az = ((config.rotationZ + turn) * Math.PI) / 180;
-        const el = (config.rotationX * Math.PI) / 180;
-        this.cosA = Math.cos(az);
-        this.sinA = Math.sin(az);
-        this.cosE = Math.cos(el);
-        this.sinE = Math.sin(el);
-
-        // Per-axis normalization (box3d.ts boxFactors). The box and surfaces share this space, centred on 0 with
-        // the longest edge 2: 'equal' a cube, 'true' the proportions of the ranges, 'custom' those of boxRatio.
-        const xRange = config.xmax - config.xmin || 1;
-        const yRange = config.ymax - config.ymin || 1;
-        const zRange = config.zmax - config.zmin || 1;
-        this.xCenter = (config.xmin + config.xmax) / 2;
-        this.yCenter = (config.ymin + config.ymax) / 2;
-        this.zCenter = (config.zmin + config.zmax) / 2;
-        [this.xNormFactor, this.yNormFactor, this.zNormFactor] = boxFactors([xRange, yRange, zRange], config.boxAspect, config.boxRatio);
-        // The box fills the chart as this view shows it (as the PDF's box fills its paper): a long box fills a wide
-        // chart. A cube seen from the default view keeps the size of before (box3d.ts BOX_FILL_*).
-        const half: Vec3 = [Math.abs(this.xNormFactor * xRange) / 2, Math.abs(this.yNormFactor * yRange) / 2, Math.abs(this.zNormFactor * zRange) / 2];
-        this.scale = boxFitScale(half, config.rotationZ, config.rotationX, availW, availH) * zoom;
-        // 6.0 F4: a turning view keeps one size all the way round (the smallest fit of its turn).
-        if (config.turn !== undefined) {
-            for (let k = 0; k < 12; k++) this.scale = Math.min(this.scale, boxFitScale(half, config.rotationZ + 30 * k, config.rotationX, availW, availH) * zoom);
-        }
+        // The camera (box3d.ts screenCamera, which the export reads too): the box and surfaces share one space,
+        // centred on 0 with the longest edge 2, and the box fills the chart as this view shows it.
+        const cam = screenCamera(config);
+        this.centerX = cam.centerX;
+        this.centerY = cam.centerY;
+        this.scale = cam.scale;
+        this.cosA = cam.cosA;
+        this.sinA = cam.sinA;
+        this.cosE = cam.cosE;
+        this.sinE = cam.sinE;
+        [this.xCenter, this.yCenter, this.zCenter] = cam.center;
+        [this.xNormFactor, this.yNormFactor, this.zNormFactor] = cam.factors;
 
         // Tools first: points tools publish derived names (P1_x, ...) that
         // surfaces and labels may read.
@@ -688,6 +711,7 @@ export class SVG3DRenderer {
         this.prepareSurfaces(math, allQuads);
         this.planeOutlines = [];
         scene.planes.forEach((plane, i) => this.pushPlane(plane, i, allQuads));
+        this.prepareExtrema(math, allQuads); // 6.3
         allQuads.sort(farFirst);
         this.quads = allQuads;
 
@@ -827,6 +851,8 @@ export class SVG3DRenderer {
             this.project(xmax, ymax, zmax), // 7: xyz++
         ];
         this.boxCorners = corners;
+        // 6.3: surfaces are clipped to the box's outline, as pgfplots clips its plots (a surface above zmax ends there).
+        this.boxHull = convexHull(corners);
 
         let csx = 0;
         let csy = 0;
@@ -1280,6 +1306,54 @@ export class SVG3DRenderer {
         this.curveBatches = curveBatches(legs);
     }
 
+    /**
+     * 6.3: the minima, maxima and saddle points of the surfaces with Extrema
+     * on (src/extrema3d.ts, cached by formula and sliders). Each dot joins
+     * the painter's list a little nearer than the point itself, so the facet
+     * it lies on never covers it but a hill in front does. The labels go on
+     * top, each on the side placeLabels picks (the export picks the same).
+     */
+    private prepareExtrema(math: MathContext, out: Quad[]) {
+        const cfg = this.requireConfig();
+        this.extremumLabels = [];
+        const box = { xmin: cfg.xmin, xmax: cfg.xmax, ymin: cfg.ymin, ymax: cfg.ymax, zmin: cfg.zmin, zmax: cfg.zmax };
+        const { list, issues } = surfaceExtrema(cfg.functions3D, math, box);
+        for (const issue of issues) this.issues.push(issue);
+        const items: Array<LabelItem & { color: string }> = [];
+        const r = EXTREMUM_RADIUS;
+        for (const s of list) {
+            const rise = this.surfaceRise(s.surface); // 6.0 entrances: the points come and go with their surface
+            if (rise && rise.e < 1) continue;
+            const alpha = rise ? rise.alpha : 1;
+            // About two facets of the surface, in the box's units (its longest edge is 2).
+            const near = 5 / Math.max(4, Math.round(s.surface.samples) || DEFAULT_GRID_SAMPLES);
+            for (const p of s.points) {
+                const q = this.project(p.x, p.y, p.z);
+                const color = this.colorInfo(KIND_COLOUR[p.kind]).css;
+                out.push({
+                    p0x: q.sx, p0y: q.sy, p1x: q.sx, p1y: q.sy, p2x: q.sx, p2y: q.sy, p3x: q.sx, p3y: q.sy,
+                    depth: q.depth - near,
+                    fill: color,
+                    stroke: this.themeColors.bgPrimary,
+                    wireframe: false,
+                    opacity: alpha,
+                    mesh: 0,
+                    plane: -1,
+                    dot: r,
+                });
+                items.push({ x: q.sx, y: q.sy, r, text: criticalLabel(p, s.surface.extremaValues === true), color });
+            }
+        }
+        const sides = placeLabels(items, { x0: 0, y0: 0, x1: cfg.width, y1: cfg.height });
+        items.forEach((it, i) => {
+            const box = labelRect(it, sides[i], labelWidth(it.text), LABEL_HEIGHT);
+            const side = sides[i];
+            const align: ExtremumLabel['align'] = side === 'nw' || side === 'sw' || side === 'w' ? 'end' : side === 'n' || side === 's' ? 'middle' : 'start';
+            const x = align === 'end' ? box.x1 : align === 'middle' ? (box.x0 + box.x1) / 2 : box.x0;
+            this.extremumLabels.push({ x, y: box.y1 - 3, text: it.text, color: it.color, align });
+        });
+    }
+
     /** Project the scene's points; points outside the box are not drawn. */
     private prepareMarkers(scene: Scene3D) {
         const cfg = this.requireConfig();
@@ -1564,6 +1638,17 @@ export class SVG3DRenderer {
         for (let i = 0; i < quads.length; i++) {
             const q = quads[i];
             const path = next();
+            if (q.dot) {
+                // 6.3: a marked critical point between the facets, as a circle of two arcs.
+                const r = q.dot;
+                path.setAttribute('d', `M${(q.p0x - r).toFixed(2)} ${q.p0y.toFixed(2)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`);
+                path.setAttribute('fill', q.fill);
+                path.setAttribute('fill-opacity', String(q.opacity));
+                path.setAttribute('stroke', q.stroke);
+                path.setAttribute('stroke-width', '1.5');
+                path.setAttribute('stroke-opacity', String(q.opacity));
+                continue;
+            }
             if (q.plane >= 0) {
                 // One path for the run of consecutive cells of this plane.
                 let d = quadPathData(q);
@@ -1700,6 +1785,22 @@ export class SVG3DRenderer {
             text.setAttribute('stroke-linejoin', 'round');
             text.setAttribute('paint-order', 'stroke');
             text.textContent = m.label;
+            group.appendChild(text);
+        }
+        // 6.3: the labels of the critical points, on their chosen sides.
+        for (const l of this.extremumLabels) {
+            const text = createSvg('text');
+            text.setAttribute('x', l.x.toFixed(2));
+            text.setAttribute('y', l.y.toFixed(2));
+            text.setAttribute('text-anchor', l.align);
+            text.setAttribute('fill', l.color);
+            text.setAttribute('font-size', '11');
+            text.setAttribute('font-family', 'var(--font-text)');
+            text.setAttribute('stroke', this.themeColors.bgPrimary);
+            text.setAttribute('stroke-width', '3');
+            text.setAttribute('stroke-linejoin', 'round');
+            text.setAttribute('paint-order', 'stroke');
+            text.textContent = l.text;
             group.appendChild(text);
         }
     }
@@ -1924,7 +2025,17 @@ export class SVG3DRenderer {
         // Grid -> back edges -> surfaces and plane cells (far to near) -> tools -> outline and ticks -> annotations -> title.
         this.drawGridToCanvas();
         this.drawBoxToCanvas('back');
+        // 6.3: surfaces end at the box's outline, as pgfplots clips them in the PDF.
+        const hull = this.boxHull;
+        if (hull.length >= 3) {
+            ctx.save();
+            ctx.beginPath();
+            hull.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)));
+            ctx.closePath();
+            ctx.clip();
+        }
         this.drawQuadsToCanvas(this.quads);
+        if (hull.length >= 3) ctx.restore();
         this.drawToolsToCanvas();
         this.drawBoxToCanvas('front');
         this.drawAnnotationsToCanvas();
@@ -1937,6 +2048,19 @@ export class SVG3DRenderer {
         const ctx = this.ctx;
         for (let i = 0; i < quads.length; i++) {
             const q = quads[i];
+            if (q.dot) {
+                // 6.3: a marked critical point between the facets.
+                ctx.globalAlpha = q.opacity;
+                ctx.beginPath();
+                ctx.arc(q.p0x, q.p0y, q.dot, 0, Math.PI * 2);
+                ctx.fillStyle = q.fill;
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = q.stroke;
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+                continue;
+            }
             ctx.beginPath();
             quadPath(ctx, q);
             if (q.plane >= 0) {
@@ -2072,6 +2196,16 @@ export class SVG3DRenderer {
             ctx.fillText(m.label, x, y);
         }
         ctx.globalAlpha = 1;
+        // 6.3: the labels of the critical points, on their chosen sides.
+        for (const l of this.extremumLabels) {
+            ctx.textAlign = l.align === 'end' ? 'right' : l.align === 'middle' ? 'center' : 'left';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = this.themeColors.bgPrimary;
+            ctx.strokeText(l.text, l.x, l.y);
+            ctx.fillStyle = l.color;
+            ctx.fillText(l.text, l.x, l.y);
+        }
+        ctx.textAlign = 'left';
         ctx.lineJoin = 'miter';
     }
 

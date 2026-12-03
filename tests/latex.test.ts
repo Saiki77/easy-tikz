@@ -513,6 +513,12 @@ const SCORES: NoteTable = {
 /** Charts of data, probability, Riemann sums and slope fields, written as text, with the note's table where they read one. */
 // 6.0 C: motion: a vector field coloured by length with still particles, streamlines and labelled rest points;
 // every step as a frame (a coloured solution among them); the Lorenz system in 3D coloured by time; frames as a snippet.
+// 6.3: the minima, maxima and saddle points of surfaces, with and without their values; a surface without a range of its own.
+const EXTREMA3D: Record<string, string> = {
+    cubic: ['3d', 'cube', 'show x from -2 to 2, y from -2 to 2 and z from -5 to 5', 'plot f(x, y) = x^3 - 3x - y^3 + 3y in viridis, with its extrema and their values'].join('\n'),
+    waves: ['3d', 'show x from -4 to 4, y from -4 to 4 and z from -2 to 2', 'plot g(x, y) = sin(x) cos(y) in teal, with its extrema', 'plot h(x, y) = x^2 - y^2 for x from -1 to 1 and y from -1 to 1 in orange, wireframe, with its extrema and their values'].join('\n'),
+};
+
 const MOTION6: Record<string, string> = {
     field: 'show x from -4 to 4 and y from -3 to 3\ndraw the vector field $F(x, y) = (y, -\\sin x - 0.25y)$, coloured by length, with moving particles and streamlines\nmark the rest points of F, labelled',
     frames: 'frames\nshow x from -4 to 4 and y from -3 to 3\nmark P at (1, 0)\nplot f(x) = sin(x)\nthen draw the solution of $\\dot{p} = (y, -x)$ through P for t from 0 to 6, coloured by time\nthen draw the vector field (y, -x), with streamlines',
@@ -950,6 +956,7 @@ if (!hasLatex) {
     cases.push({ name: 'snippet-3d', data: { ...STRESS.surface3d, documentSetup: false } });
     for (const [k, c] of Object.entries(BEYOND)) cases.push({ name: `beyond-${k}`, data: parseChartText(c.text).data, table: c.table });
     for (const [k, text] of Object.entries(MOTION6)) cases.push({ name: `motion6-${k}`, data: parseChartText(text).data }); // 6.0 C
+    for (const [k, text] of Object.entries(EXTREMA3D)) cases.push({ name: `extrema3d-${k}`, data: parseChartText(text).data }); // 6.3
     for (const [k, text] of Object.entries(NOTES6)) cases.push({ name: `notes6-${k}`, data: parseChartText(text).data }); // 6.0 B
     // 6.0 A
     for (const [k, text] of Object.entries(VALUES)) cases.push({ name: `values-${k}`, data: parseChartText(text).data });
