@@ -133,6 +133,8 @@ export const problems = {
     'problems.scene.onlyListPoints3D': 'only list points in 3D',
     'problems.scene.objectiveUnused3D': 'the objective is not used in 3D',
     'problems.scene.braces3D': 'braces are drawn as plain lines in 3D',
+    // 6.3: a surface's critical points (src/extrema3d.ts)
+    'problems.scene.extremaCapped': '{found} critical points found; the first {max} are marked (minima and maxima first)',
 
     // Drawing and pictures (src/renderer.ts, src/renderer3d.ts, src/svgExport.ts).
     'problems.render.invalidRange': 'Invalid axis range, showing the default view',

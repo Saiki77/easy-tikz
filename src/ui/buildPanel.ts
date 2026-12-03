@@ -1175,6 +1175,7 @@ export function createBuildPanel(parent: HTMLElement, host: PanelHost, options: 
             layerCards.forEach((entry) => {
                 if (entry.card.setIssues) entry.card.setIssues(issues);
             });
+            for (const card of fnCards.values()) card.afterRender?.(); // 6.3
         },
         syncItem,
         markLive,

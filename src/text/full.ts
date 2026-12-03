@@ -106,7 +106,7 @@ export const FULL_OPTION_HELP: Record<string, string> = {
     points: 'a colour, small, large, drop lines, coordinates, label={text}, hidden; max, min, corners, integer, crossings and in=R1 say which points',
     segment: 'a colour, thin, thick, dashed, ->, <-, <->, brace, label={text}, hidden',
     text: 'a colour, small, large, above, below, left, right, center, hidden',
-    surface: 'a colour, a colour map (colormap/viridis, heat, cool, diverging, rainbow, greyscale), domain=a:b, y domain=c:d, opacity=0.7, mesh=0.4, samples=40, wireframe, hidden',
+    surface: 'a colour, a colour map (colormap/viridis, heat, cool, diverging, rainbow, greyscale), domain=a:b, y domain=c:d, opacity=0.7, mesh=0.4, samples=40, wireframe, extrema, extrema values, hidden',
     plane: 'a colour, opacity=0.25, hidden',
     // 6.0 B
     axisSet: 'a colour, thin, thick, labelled, label={text}, hidden; x-axis or y-axis says the axis',
@@ -490,6 +490,8 @@ function optionWords(o: Opt, kind: Kind, variable: string): Mapped {
             const slash = o.text.indexOf('/');
             return m.copy(o.text.slice(slash + 1).trim(), o.at + slash + 1);
         }
+        // 6.3: a surface's `extrema values` is `with its extrema and their values` in words.
+        if (o.key === 'extrema values' && kind === 'surface') return m.put('their values', o.at);
         const v = inner(o.text, o.at);
         return m.copy(v.text, v.at);
     }
@@ -1233,6 +1235,7 @@ function optionFull(o: string, kind: Kind): string {
     const lower = t.toLowerCase();
     if (COLORS.has(lower) || COLOUR_ALIASES.has(lower) || THICKNESSES.includes(lower) || FLAGS.has(lower)) return t;
     if (isColormap(lower)) return kind === 'surface' ? `colormap/${lower}` : t;
+    if (lower === 'their values' && kind === 'surface') return 'extrema values'; // 6.3
     let m = /^(?:label|labels)\s+(.+)$/i.exec(t);
     if (m) return `label=${encText(wordsText(m[1]))}`;
     m = /^legend\s+(.+)$/i.exec(t);

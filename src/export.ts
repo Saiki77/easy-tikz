@@ -38,7 +38,8 @@ import {
     tintsAt,
 } from './scene';
 import { sampleCurve, tickValues } from './util';
-import { boxFactors } from './box3d';
+import { boxFactors, screenCamera, screenPoint } from './box3d';
+import { EXTREMUM_RADIUS, KIND_COLOUR, LabelSide, criticalLabel, placeLabels, surfaceExtrema } from './extrema3d'; // 6.3
 import { AxisTicks, Tick, TickAxis, autoTickSteps, axisTicks, tickOptions } from './ticks';
 // 6.1 clean look
 import { AxisLook, AxisPlace, CLEAN_COLOURS, CLEAN_GRID_ALPHA, CLEAN_LINE_TIKZ, CleanAxisFrame, LOOK_AXES, NUMBER_PT, TickObstacles, axisPlace, cleanTickSpots } from './look';
@@ -1439,6 +1440,7 @@ export function generateTikz3D(settings: SettingsManager, ctx: MathContext): str
         if (cmd) planes.push(cmd);
     }
     const body = surfacesAndPlanes(surfaces, planes, camera, box);
+    body.push(...extremaCmds(config, ctx, box, colors)); // 6.3
     body.push(...pointCmds(scene, box, colors));
     body.push(...segmentCmds(scene, box, colors));
     body.push(...annotationCmds3D(config, ctx, box, colors, camera));
@@ -1886,6 +1888,53 @@ function pointCmds(scene: Scene3D, box: Box, colors: ColorSet): string[] {
         if (label) out.push(`\\node[${c}, anchor=south west, font=${FONT.small}] at (axis cs:${tuple3(at).slice(1)} {${label}};`);
     }
     return out.length ? ['% points', ...out] : [];
+}
+
+/** 6.3: the node anchor of a label on each side of its point (the anchor faces the point). */
+const SIDE_ANCHOR: Record<LabelSide, string> = {
+    ne: 'south west',
+    nw: 'south east',
+    se: 'north west',
+    sw: 'north east',
+    e: 'west',
+    w: 'east',
+    n: 'south',
+    s: 'north',
+};
+
+/**
+ * 6.3: the minima, maxima and saddle points of the surfaces with Extrema on
+ * (src/extrema3d.ts, the points the preview marks), each a mark in its
+ * kind's colour with its label on the side the preview picks: the sides are
+ * chosen in the preview's units, with its camera (box3d.ts screenCamera).
+ * pgfplots does not sort marks into a surface, so they are drawn over it.
+ */
+function extremaCmds(config: RendererConfig, ctx: MathContext, box: Box, colors: ColorSet): string[] {
+    const { list } = surfaceExtrema(config.functions3D, ctx, box);
+    if (!list.some((s) => s.points.length)) return [];
+    const cam = screenCamera(config);
+    const items = list.flatMap((s) =>
+        s.points.map((p) => {
+            const q = screenPoint(cam, p.x, p.y, p.z);
+            return { x: q.sx, y: q.sy, r: EXTREMUM_RADIUS, text: criticalLabel(p, s.surface.extremaValues === true) };
+        })
+    );
+    const sides = placeLabels(items, { x0: 0, y0: 0, x1: config.width, y1: config.height });
+    const out: string[] = [];
+    let k = 0;
+    for (const s of list) {
+        if (!s.points.length) continue;
+        out.push(comment(`${s.source}: its extrema`));
+        for (const p of s.points) {
+            const c = colors.use(KIND_COLOUR[p.kind]);
+            const at = tuple3([p.x, p.y, p.z]);
+            // A white ring and a light backdrop behind the label, as the preview draws them over the surface.
+            out.push(`\\addplot3[only marks, mark=*, mark size=${MARK_SIZE.large}, ${c}, mark options={fill=${c}, draw=white, line width=0.6pt}, forget plot] coordinates {${at}};`);
+            out.push(nodeCmd(c, SIDE_ANCHOR[sides[k]], 'small', true, `(axis cs:${at.slice(1)}`, labelText(items[k].text)));
+            k++;
+        }
+    }
+    return out;
 }
 
 /** Liang-Barsky clip of a 3D segment to the box: parameters [t0, t1] of the visible part, or null. */

@@ -137,6 +137,8 @@ export const problems: Messages<typeof en> = {
     'problems.scene.onlyListPoints3D': '3D では点のリストだけを使えます',
     'problems.scene.objectiveUnused3D': '3D では目的関数を使いません',
     'problems.scene.braces3D': '3D では波括弧を普通の線として描きます',
+    // 6.3：曲面の臨界点（src/extrema3d.ts）
+    'problems.scene.extremaCapped': '臨界点が {found} 個見つかりました。最初の {max} 個に印を付けています（極小と極大が先）',
 
     // 描画と画像（src/renderer.ts、src/renderer3d.ts、src/svgExport.ts）。
     'problems.render.invalidRange': '軸の範囲が正しくないため、デフォルトの表示範囲で表示しています',

@@ -20,6 +20,7 @@ import { COLORMAPS, COLORMAP_STOPS, colormapName, isColormap, rgbCss } from '../
 import { MAX_SAMPLES_3D } from '../export';
 import { MESH_OPACITY, opacityValue } from '../opacity';
 import { MAX_PREVIEW_SAMPLES_3D } from '../renderer3d';
+import { CriticalKind, surfacePoints } from '../extrema3d'; // 6.3
 import { UserTemplate } from '../templates';
 import { CardActions, PanelHost } from './host';
 import { functionNumberFields, surfaceNumberFields } from '../numberSliders'; // 6.3
@@ -116,6 +117,8 @@ export interface FunctionCardHandle {
      * (is-drag-source) and the input of `field` (is-live); null clears both.
      */
     markLive?(field: string | null): void;
+    /** Optional (6.3): after each full render; a surface card counts its critical points again (a slider moved them). */
+    afterRender?(): void;
 }
 
 // ------------------------------------------------------------- helpers
@@ -1024,6 +1027,54 @@ export function createSurfaceCard(
     });
     styleRow.bind(wireframe.el);
 
+    // 6.3: the critical points. Extrema marks the minima, maxima and saddle points; Show values writes their coordinates.
+    const extremaRow = field(body, { label: t('build.surface.criticalPoints'), cls: 'etz-fn-row' });
+    const extremaChips = extremaRow.controlEl.createDiv({ cls: 'etz-fn-chips' });
+    const extremaChip = chip(extremaChips, {
+        label: t('build.fn.extrema'),
+        value: surface.extrema === true,
+        onChange: (v) => {
+            if (v) surface.extrema = true;
+            else {
+                delete surface.extrema;
+                delete surface.extremaValues;
+                valuesChip.setValue(false);
+            }
+            syncExtrema();
+            host.requestUpdate();
+        },
+    });
+    const valuesChip = chip(extremaChips, {
+        label: t('build.surface.showValues'),
+        value: surface.extremaValues === true,
+        onChange: (v) => {
+            if (v) surface.extremaValues = true;
+            else delete surface.extremaValues;
+            host.requestUpdate();
+        },
+    });
+    extremaRow.bind(extremaChip.el);
+    /** Show values while Extrema is on; under the row, what was found in the box (cached like the preview's points). */
+    function syncExtrema(): void {
+        const on = surface.extrema === true;
+        setShown(valuesChip.el, on);
+        extremaRow.setHint(on ? extremaFound() : '');
+    }
+    function extremaFound(): string {
+        try {
+            const math = host.math();
+            const { view } = host.settings.resolveView(math);
+            const found = surfacePoints(surface, math, view);
+            if (!found) return '';
+            if (!found.points.length) return t('build.surface.extremaNone');
+            const count = (kind: CriticalKind) => found.points.filter((p) => p.kind === kind).length;
+            const text = t('build.surface.extremaFound', { min: count('min'), max: count('max'), saddle: count('saddle') });
+            return found.found > found.points.length ? `${text} ${t('build.surface.extremaCapped', { found: found.found, max: found.points.length })}` : text;
+        } catch {
+            return '';
+        }
+    }
+
     // Colours by height: the surface's own colour, light to dark, or a colour map; each choice a small gradient bar.
     const heightRow = field(body, { label: t('build.surface.colormap'), cls: 'etz-fn-row' });
     let ownBar: SVGStopElement[] = [];
@@ -1144,6 +1195,9 @@ export function createSurfaceCard(
         syncExpr(xRange.input, surface.xDomain);
         syncExpr(yRange.input, surface.yDomain);
         wireframe.setValue(surface.wireframe);
+        extremaChip.setValue(surface.extrema === true);
+        valuesChip.setValue(surface.extremaValues === true);
+        syncExtrema();
         syncHeightColours();
         paintOwnBar();
         if (opacity.getValue() !== surface.opacity) opacity.setValue(surface.opacity);
@@ -1187,6 +1241,9 @@ export function createSurfaceCard(
             liveExpr(xRange.input, surface.xDomain);
             liveExpr(yRange.input, surface.yDomain);
             shell.setSummary(surfaceSummary(surface));
+        },
+        afterRender: () => {
+            if (surface.extrema === true) extremaRow.setHint(extremaFound()); // 6.3: a slider moves the points
         },
         markLive: (id) => fields.markLive(shell.el, id),
     };
