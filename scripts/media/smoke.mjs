@@ -862,6 +862,62 @@ if (started) {
             return 'condition (2) back to x + 3y <= 6 both times';
         });
 
+        // 6.3: labels dragged into place with real mouse events.
+        /** The box (client px) of what the preview draws for a place key, the chart's places and the overlay's ring and box. */
+        const placeState = (key) =>
+            obs.call((k) => {
+                const m = window.__etzMedia.requireEditor();
+                const els = Array.from(m.chartSvg.querySelectorAll('[data-etz-place]')).filter((e) => e.getAttribute('data-etz-place') === k);
+                let b = null;
+                for (const e of els) {
+                    const r = e.getBoundingClientRect();
+                    b = b ? { l: Math.min(b.l, r.left), t: Math.min(b.t, r.top), r: Math.max(b.r, r.right), bt: Math.max(b.bt, r.bottom) } : { l: r.left, t: r.top, r: r.right, bt: r.bottom };
+                }
+                const layer = m.modalEl.querySelector('.etz-drag-layer');
+                return {
+                    box: b && { x: (b.l + b.r) / 2, y: (b.t + b.bt) / 2 },
+                    places: JSON.parse(JSON.stringify(m.settings.serialize().places ?? {})),
+                    ring: !!(layer && layer.querySelector('.etz-drag-label-ring rect')),
+                    ghost: !!(layer && layer.querySelector('.etz-drag-label-ghost rect')),
+                };
+            }, key);
+        await check('labels (6.3): the title and the label of a point move by drag (a ring on hover, the chart\'s own spot while dragging), one undo step each; a double click gives a label back', async () => {
+            await loadClean(TEXT.parseChartText(['show x from 0 to 6 and y from 0 to 4', 'title A title to move', 'mark (2, 1), labelled "A point"', 'plot f(x) = x/2 + 1'].join('\n')).data, false);
+            const t0 = await placeState('title');
+            assert(t0.box, 'the title carries no data-etz-place');
+            await obs.mouse.move({ x: t0.box.x, y: t0.box.y }, { steps: 3 });
+            await obs.frames(2);
+            assert((await placeState('title')).ring, 'no ring around the title on hover');
+            const to = { x: t0.box.x + 40, y: t0.box.y + 90 };
+            await obs.mouse.drag([{ x: t0.box.x, y: t0.box.y }, to], { steps: 10, hold: true });
+            await obs.frames(2);
+            const during = await placeState('title');
+            assert(during.ghost, 'no box at the title\'s own spot while it is dragged');
+            await obs.mouse.up();
+            await obs.waitForRender();
+            const t1 = await placeState('title');
+            assert(Array.isArray(t1.places.title), `the chart has no place for the title: ${JSON.stringify(t1.places)}`);
+            assert(Math.hypot(t1.box.x - to.x, t1.box.y - to.y) < 3, `the title is drawn ${Math.hypot(t1.box.x - to.x, t1.box.y - to.y).toFixed(1)} px from where it was let go`);
+            const undo = (await obs.editorState()).undo || '';
+            assert(/Moved the title/.test(undo), `the undo bar says "${undo}"`);
+            const l0 = await placeState('label of P1');
+            await obs.mouse.drag([{ x: l0.box.x, y: l0.box.y }, { x: l0.box.x - 30, y: l0.box.y + 40 }], { steps: 8 });
+            await obs.waitForRender();
+            const l1 = await placeState('label of P1');
+            assert(Array.isArray(l1.places['label of P1']), `no place for the label of P1: ${JSON.stringify(l1.places)}`);
+            await obs.key('z', { mod: true });
+            await obs.waitForRender();
+            assert(!('label of P1' in (await placeState('label of P1')).places), 'Cmd+Z did not take the label\'s place back');
+            const t2 = await placeState('title');
+            await obs.mouse.click({ x: t2.box.x, y: t2.box.y }, { count: 2 });
+            await obs.waitForRender();
+            const t3 = await placeState('title');
+            assert(!('title' in t3.places), `a double click left the title placed: ${JSON.stringify(t3.places)}`);
+            assert(Math.hypot(t3.box.x - t0.box.x, t3.box.y - t0.box.y) < 2, 'the title is not back in its own place');
+            await obs.mouse.move({ x: 5, y: 5 });
+            return `title to ${JSON.stringify(t1.places.title)} and back, label of P1 to ${JSON.stringify(l1.places['label of P1'])} and undone`;
+        });
+
         // 6.2.2: a pan or a zoom keeps the plot where it is (the room around it no longer follows the numbers at its edges frame by frame).
         /** The plot rectangle (viewBox units), the client point of the math point (x, y) and the render count. */
         const plotAt = (x, y) =>

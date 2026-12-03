@@ -49,7 +49,7 @@ import { LegendCorner, legendCorner, legendLabelOf, legendObstacles } from './le
 // 6.1 clean look
 import { AxisLook, AxisPlace, CLEAN_AXIS_PX, CLEAN_GRID_ALPHA, CLEAN_LINE_PX, CLEAN_VARS, CleanAxisFrame, LOOK_AXES, NUMBER_PT, TickObstacles, TickSpot, axisPlace, cleanTickSpots } from './look';
 import { Room, usableRoom } from './room'; // 6.2.2
-import { KeepOut, Places, keepOuts, labelKey, labelPlaces, nearView, placeAt, placesOf } from './places'; // 6.3
+import { KeepOut, Places, keepOuts, labelKey, labelPlaces, placeAt, placesOf } from './places'; // 6.3
 
 /** 6.0 entrances: how a scene item whose step comes in enters (its object's kind, its start, where its points start popping). */
 interface ItemEntrance {
@@ -1032,12 +1032,10 @@ export class SVGRenderer {
         return { x0: e, y0: e, x1: this.width - e, y1: this.height - e };
     }
 
-    /** 6.3: a label put in place by hand, brought near the view (nearView) and onto the canvas: its point in viewBox units. */
+    /** 6.3: a label put in place by hand: its point in viewBox units (whoever draws it keeps it on the canvas). */
     private placedPoint(key: string): Pt | null {
         const p = placeAt(this.places, key);
-        if (!p) return null;
-        const q = nearView(p, this.view);
-        return { x: this.sx(q.x), y: this.sy(q.y) };
+        return p ? { x: this.sx(p.x), y: this.sy(p.y) } : null;
     }
 
     /**
@@ -2266,9 +2264,9 @@ export class SVGRenderer {
         for (const item of items) {
             const from = g.children.length;
             for (const text of item.texts || []) {
-                // 6.3: a label put in place by hand stays near the chart (nearView) and on the canvas, wherever its point is.
+                // 6.3: a label put in place by hand is drawn wherever its point is, kept on the canvas (keepInside below).
                 if (!finitePt(text) || (!text.placed && !this.inView(text.x, text.y, TEXT_SLACK))) continue;
-                const t = text.placed ? { ...text, ...nearView(text, this.view) } : text;
+                const t = text;
                 const key = t.nth ? labelKey(item.source, t.nth) : null;
                 const bold = t.weight === 'bold';
                 // 6.1: a value the plugin writes sits in a soft pill in the clean look.

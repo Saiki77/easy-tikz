@@ -94,12 +94,13 @@ export function labelPlaces(places: Places | undefined): Map<string, Pt> {
 }
 
 /**
- * How far a moved label may lie outside the view, as a share of each span:
- * a point further out (the view was moved or zoomed later) is taken to the
- * edge of that band, so the label stays at the edge of the chart instead of
- * being lost. The preview also keeps every label on its canvas.
+ * How far a moved label may lie outside the view in the export, as a share
+ * of each span (about the room around the plot): a point further out (the
+ * view was moved or zoomed later) is taken to the edge of that band, so the
+ * label stays at the edge of the picture instead of far away. The preview
+ * keeps every label on its canvas.
  */
-export const PLACE_REACH = 0.12;
+export const PLACE_REACH = 0.25;
 
 /** A place brought into the view widened by PLACE_REACH of each span. */
 export function nearView(p: Pt, view: View, reach = PLACE_REACH): Pt {
@@ -219,7 +220,8 @@ export function keepOuts(places: Places | undefined, texts: { title?: string; xN
         if (p && w > 0 && h > 0) out.push({ x: p.x, y: p.y, w, h });
     };
     const text = (s: string | undefined, pt: number) => (s && s.trim() ? labelWidthEm(s) * pt : 0);
-    add('title', text(texts.title, PLACED_PT.title), 1.2 * PLACED_PT.title);
+    // The title is bold: a little wider than the placer's estimate of plain text.
+    add('title', 1.1 * text(texts.title, PLACED_PT.title), 1.2 * PLACED_PT.title);
     add('x axis name', text(texts.xName, PLACED_PT.name), 1.2 * PLACED_PT.name);
     const yw = text(texts.yName, PLACED_PT.name);
     if (texts.turned) add('y axis name', 1.2 * PLACED_PT.name, yw);

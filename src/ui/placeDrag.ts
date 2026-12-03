@@ -129,6 +129,10 @@ export class PlaceDrag {
         }
         p.dx = (e.clientX - p.startX) / screen.s;
         p.dy = (e.clientY - p.startY) / screen.s;
+        // The label stays on the chart, as the next picture draws it: what is let go is what shows.
+        const keep = this.onCanvas(this.shifted(p.box, p.dx, p.dy));
+        p.dx += keep.x;
+        p.dy += keep.y;
         this.shift(p.key, p.dx, p.dy);
         this.host.overlay()?.labelRing(this.shifted(p.box, p.dx, p.dy));
         return true;
@@ -159,7 +163,9 @@ export class PlaceDrag {
 
     /** A double click on a label put in place gives it back to the chart (true); elsewhere nothing (false). */
     dblclick(e: MouseEvent): boolean {
-        const key = this.keyAt(e.target);
+        // The pointer was captured by the chart: the event names the chart, the point names the label.
+        const under = (e.target as Node | null)?.ownerDocument?.elementFromPoint(e.clientX, e.clientY) ?? null;
+        const key = this.keyAt(under) ?? this.keyAt(e.target);
         if (!key || !this.host.placed(key)) return false;
         e.preventDefault();
         this.host.commit(key, null);
@@ -243,6 +249,24 @@ export class PlaceDrag {
 
     private shifted(b: LayerBox, dx: number, dy: number): LayerBox {
         return { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy };
+    }
+
+    /**
+     * The shift that keeps box `b` on the chart's canvas, a quarter of its
+     * height in from the edges (at least the renderer's own margin, so the
+     * new picture does not move it again).
+     */
+    private onCanvas(b: LayerBox): { x: number; y: number } {
+        const layout = this.host.layout();
+        if (!layout) return { x: 0, y: 0 };
+        const e = 0.25 * Math.max(0, b.y1 - b.y0);
+        const along = (lo: number, hi: number, min: number, max: number): number => {
+            if (hi - lo > max - min) return (min + max) / 2 - (lo + hi) / 2;
+            if (lo < min) return min - lo;
+            if (hi > max) return max - hi;
+            return 0;
+        };
+        return { x: along(b.x0, b.x1, e, layout.width - e), y: along(b.y0, b.y1, e, layout.height - e) };
     }
 
     /** Move what is drawn for `key` by (dx, dy) viewBox units, over the transform it was drawn with. */

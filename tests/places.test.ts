@@ -85,7 +85,7 @@ test('places: rename, prune, round, and a point far outside the view comes to th
     assert.deepEqual(Object.keys(prunePlaces(p, new Set(['f']))), ['title', 'label of f']);
     assert.deepEqual(roundPlace({ x: 2.34567, y: -0.0004 }, 2), [2.35, 0]);
     const v = { xmin: 0, xmax: 10, ymin: 0, ymax: 5 };
-    assert.deepEqual(nearView({ x: 50, y: -50 }, v), { x: 11.2, y: -0.6 });
+    assert.deepEqual(nearView({ x: 50, y: -50 }, v), { x: 12.5, y: -1.25 });
     assert.deepEqual(nearView({ x: 5, y: 2 }, v), { x: 5, y: 2 });
     assert.equal(labelPlaces(p).get('P1#2')?.x, 5);
 });
@@ -271,8 +271,8 @@ test('places: the export centres each placed label on its point (axis cs), as th
     assert.doesNotMatch(node[1], /shift/);
     // A placed label far outside the view comes to the edge of the band around it; it is never dropped.
     const far = SettingsManager.fromJSON(parsed([...BASE, 'place the label of P1 at (500, -40)', 'place the title at (5, 99)'].join('\n'))).generateTikzCode();
-    assert.match(far, /^\\node\[[^\]]*anchor=center[^\]]*\] at \(axis cs:11\.76,-0\.408\) \{\$P_0\$\};$/m, far);
-    assert.match(far, /title style=\{at=\{\(axis cs:5,3\.808\)\}/);
+    assert.match(far, /^\\node\[[^\]]*anchor=center[^\]]*\] at \(axis cs:13\.125,-0\.85\) \{\$P_0\$\};$/m, far);
+    assert.match(far, /title style=\{at=\{\(axis cs:5,4\.25\)\}/);
     // Without places the export is what it was.
     const plain = SettingsManager.fromJSON(parsed(BASE.join('\n'))).generateTikzCode();
     assert.doesNotMatch(plain, /axis cs:[^)]*\)\}, anchor=center/);
@@ -288,4 +288,30 @@ test('places: a clean look placed name drops its own place (no xshift, no title 
     assert.doesNotMatch(code, /axis description cs:[^)]*,1\)\}, anchor=south/);
     assert.doesNotMatch(code, /anchor=west, xshift=3pt/);
     assert.doesNotMatch(code, /title style=\{yshift/);
+});
+
+test('places: the labels of a function\'s extrema are label 1, 2, ... of the function, left to right', () => {
+    const text = ['show x from -3 to 3 and y from -4 to 4', 'plot f(x) = x^3 - 3x with its extrema'];
+    const free = sceneOf(text.join('\n')).scene.items.find((i) => i.source === 'f');
+    assert.ok(free && free.texts.length === 2, JSON.stringify(free?.texts.map((t) => t.text)));
+    assert.deepEqual(free.texts.map((t) => t.nth), [1, 2]);
+    const { scene } = sceneOf([...text, 'place label 2 of f at (2, -3.5)'].join('\n'));
+    const f = scene.items.find((i) => i.source === 'f');
+    assert.ok(f);
+    assert.equal(f.texts[0].placed, undefined);
+    assert.equal(f.texts[1].placed, true);
+    near(f.texts[1].x, 2);
+    near(f.texts[1].y, -3.5);
+});
+
+test('places: a long y name over an axis at the left edge moves in (xshift), as the preview keeps it on its canvas; one over the middle stays', () => {
+    const code = (lines: string[], extra: Data) => SettingsManager.fromJSON({ ...parsed(lines.join('\n')), ...extra }).generateTikzCode();
+    const edge = ['show x from 0 to 5 and y from 0 to 25', 'ylabel Distance $s$ in m', 'plot f(x) = x^2'];
+    const clean = code(edge, { look: 'clean' });
+    const shift = /ylabel style=\{at=\{\(axis description cs:0,1\)\}, anchor=south, xshift=([\d.]+)pt, yshift=3pt\}/.exec(clean);
+    assert.ok(shift && Number(shift[1]) > 10, clean);
+    assert.match(code(edge, { look: 'classic', axis_style: 'middle' }), /ylabel style=\{anchor=south, xshift=[\d.]+pt\}/);
+    const middle = ['show x from -5 to 5 and y from 0 to 25', 'ylabel Distance $s$ in m', 'plot f(x) = x^2'];
+    assert.doesNotMatch(code(middle, { look: 'clean' }), /xshift=[\d.]+pt, yshift=3pt/);
+    assert.match(code(middle, { look: 'classic', axis_style: 'middle' }), /ylabel style=\{anchor=south\}/);
 });
