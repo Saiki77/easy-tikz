@@ -85,7 +85,7 @@ test('places: rename, prune, round, and a point far outside the view comes to th
     assert.deepEqual(Object.keys(prunePlaces(p, new Set(['f']))), ['title', 'label of f']);
     assert.deepEqual(roundPlace({ x: 2.34567, y: -0.0004 }, 2), [2.35, 0]);
     const v = { xmin: 0, xmax: 10, ymin: 0, ymax: 5 };
-    assert.deepEqual(nearView({ x: 50, y: -50 }, v), { x: 12.5, y: -1.25 });
+    assert.deepEqual(nearView({ x: 50, y: -50 }, v), { x: 15, y: -2.5 });
     assert.deepEqual(nearView({ x: 5, y: 2 }, v), { x: 5, y: 2 });
     assert.equal(labelPlaces(p).get('P1#2')?.x, 5);
 });
@@ -271,8 +271,8 @@ test('places: the export centres each placed label on its point (axis cs), as th
     assert.doesNotMatch(node[1], /shift/);
     // A placed label far outside the view comes to the edge of the band around it; it is never dropped.
     const far = SettingsManager.fromJSON(parsed([...BASE, 'place the label of P1 at (500, -40)', 'place the title at (5, 99)'].join('\n'))).generateTikzCode();
-    assert.match(far, /^\\node\[[^\]]*anchor=center[^\]]*\] at \(axis cs:13\.125,-0\.85\) \{\$P_0\$\};$/m, far);
-    assert.match(far, /title style=\{at=\{\(axis cs:5,4\.25\)\}/);
+    assert.match(far, /^\\node\[[^\]]*anchor=center[^\]]*\] at \(axis cs:15\.75,-1\.7\) \{\$P_0\$\};$/m, far);
+    assert.match(far, /title style=\{at=\{\(axis cs:5,5\.1\)\}/);
     // Without places the export is what it was.
     const plain = SettingsManager.fromJSON(parsed(BASE.join('\n'))).generateTikzCode();
     assert.doesNotMatch(plain, /axis cs:[^)]*\)\}, anchor=center/);

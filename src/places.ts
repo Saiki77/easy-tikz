@@ -95,12 +95,13 @@ export function labelPlaces(places: Places | undefined): Map<string, Pt> {
 
 /**
  * How far a moved label may lie outside the view in the export, as a share
- * of each span (about the room around the plot): a point further out (the
- * view was moved or zoomed later) is taken to the edge of that band, so the
- * label stays at the edge of the picture instead of far away. The preview
- * keeps every label on its canvas.
+ * of each span: more than the room the preview has around the plot (a label
+ * let go anywhere on the preview's canvas keeps its point), and a point
+ * further out (the view was moved or zoomed later) is taken to the edge of
+ * that band, so the label stays near the picture instead of far away. The
+ * preview keeps every label on its canvas.
  */
-export const PLACE_REACH = 0.25;
+export const PLACE_REACH = 0.5;
 
 /** A place brought into the view widened by PLACE_REACH of each span. */
 export function nearView(p: Pt, view: View, reach = PLACE_REACH): Pt {
