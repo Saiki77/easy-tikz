@@ -123,7 +123,8 @@ src/
   fit.ts             # auto-fit: round ranges that hold everything a chart draws (pure)
   renderer.ts        # 2D SVG renderer
   renderer3d.ts      # 3D canvas / SVG renderer
-  box3d.ts           # the 3D box as the camera sees it: depth order, edges, tick sides, grid on the back faces (pure)
+  box3d.ts           # the 3D box as the camera sees it: depth order, edges, tick sides, grid on the back faces, the preview's camera (pure)
+  extrema3d.ts       # 6.3: minima, maxima and saddle points of surfaces (Newton on the gradient, the Hessian), where their labels go (pure)
   export.ts          # pgfplots export (2D and 3D)
   settings.ts        # chart state, serialisation, view resolution
   migrate.ts         # 3.x to v4 migration, defaults, + Add recipes, examples

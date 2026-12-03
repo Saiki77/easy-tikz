@@ -114,7 +114,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 
 Function options: `in blue` (a colour), `thin` `thick` `very thin` `very thick`, `dashed`, `hidden` (not drawn, still usable by name), `with a legend` or `with the legend "text"`, `from x = 0 to 4` (parametric and polar: `for t from 0 to 2pi`, `for theta from 0 to pi`), `with its tangent at a` (a number, a formula, a slider, or `min`, `max`, `min2`, ...), `with its extrema`, `filled` (to the x-axis), `opacity 0.3`, `pattern dots`.
 
-Surface options: `in blue`, `in viridis` (colours by height, see 3D), `for x from -2 to 2 and y from -2 to 2`, `opacity 0.7`, `mesh 0.2` (the mesh lines, see 3D), `with 40 samples`, `wireframe`, `hidden`.
+Surface options: `in blue`, `in viridis` (colours by height, see 3D), `for x from -2 to 2 and y from -2 to 2` (without it the surface covers the view's x and y range), `opacity 0.7`, `mesh 0.2` (the mesh lines, see 3D), `with 40 samples`, `wireframe`, `with its extrema` (its minima, maxima and saddle points, see 3D), `with its extrema and their values`, `hidden`.
 
 **Regions**
 
@@ -424,6 +424,7 @@ The linear program of the first section, in Full LaTeX:
 | `with its tangent at a and its extrema`, `filled`, `with a legend`, `with the legend "f"` | `tangent=a, extrema`, `fill`, `legend`, `legend={f}` |
 | `plot s(x, y) = x^2 + y^2 for x from -2 to 2 and y from -2 to 2 in viridis` | `\plot[domain=-2:2, y domain=-2:2, colormap/viridis]{s(x, y) = x^2 + y^2}` |
 | `mesh 0.2`, `with 40 samples`, `wireframe` | `mesh=0.2`, `samples=40`, `wireframe` |
+| a surface `with its extrema and their values` | `extrema, extrema values` |
 | `shade where x + y <= 4 and x >= 0, numbered` | `\shade[numbered]{x + y \le 4, x \ge 0}` |
 | `shade where x + y <= 4 "(1)" and x >= 0` | `\shade[labels={(1), }]{x + y \le 4, x \ge 0}` |
 | `shade between f and g from x = 0 to 2`, `shade under f` | `\shade[domain=0:2]{between f and g}`, `\shade{under f}` |
@@ -696,6 +697,8 @@ Let names, GeoGebra values and the names a script sets are values themselves: `{
 Write `3d` and a `show` line with a z range; add `cube` for a box that is a cube whatever the ranges, or `box 1 x 2 x 0.6` for a box with its own lengths x : y : z. Surfaces are `plot s(x, y) = x^2 + y^2 for x from -2 to 2 and y from -2 to 2 in blue, opacity 0.7` (or `plot z = ...`); planes are `draw the plane z = h`; points, segments and text labels take `(x, y, z)`. In JSON: `"dimension": true`, surfaces in `functions3D`, points and segments with `"dim": 3`. Version 6 lines in 3D: arrows of 3D vectors, point lists, `draw the grid` (a grid cube), `draw the basis vectors` (with k̂), `transform space by B` (a 3 x 3 matrix or `(x, y, z) \mapsto ...`), `shade the unit cube`, spans, eigenvectors of a 3 x 3 matrix, `draw the solution of $\dot{p} = (10(y - x), x(28 - z) - y, xy - \frac{8}{3}z)$ through (1, 1, 1) for t from 0 to 72, coloured by time, traced` (the Lorenz attractor), the chart line `turning`, and GeoGebra points, segments, polygons and curves (`Curve` with 3 formulas). A script's names work in 3D, its drawing does not.
 
 A surface in a colour is shaded by height: light at the bottom of the box, the full colour at the top. A colour map colours it by height instead, written like a colour: `plot z = x^2 - y^2 in viridis`. The maps: `viridis` (dark purple to yellow), `heat` (black, red, yellow, white), `cool` (white, blue, magenta), `diverging` (blue below z = 0, white at 0, red above), `rainbow` (dark blue, cyan, yellow, dark red), `greyscale` (black to white). The colours spread over the z range of the box (`diverging`: from -m to m, m the larger of |zmin| and |zmax|); a wireframe draws its lines in the map's colours. The map is a surface's own option: on anything else it is a problem. In JSON it is the surface field `colormap`: `"colormap": "viridis"`; without it the surface takes its `color`.
+
+A surface `with its extrema` marks its critical points in the box: minima (blue, `min`), maxima (red, `max`) and saddle points (orange, `saddle`), found by Newton's method on the gradient and sorted by the Hessian; `with its extrema and their values` labels them with their coordinates, `min (1, -1, -4)`. Degenerate points (det of the Hessian 0) are not marked; at most 40 per surface. check_chart lists the points it marks. In JSON: `"extrema": true`, `"extremaValues": true`.
 
 A filled surface draws mesh lines between its facets at 40 %. `mesh 0.2` makes them fainter, `mesh 1` draws them at full strength, and `mesh 0` draws a smooth surface without lines. The value is a number from 0 to 1 (anything else is a problem); a wireframe is only lines and ignores it. In JSON it is the surface field `meshOpacity`: `"meshOpacity": 0.2`; without it the lines are at 0.4. The grid (`with a grid`, `grid opacity 0.3`) lies on the floor and the back walls of the box, under the surfaces.
 
