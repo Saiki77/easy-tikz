@@ -345,3 +345,34 @@ function nearestOnShape(ls: LineShape, p: Pt, kx: number, ky: number, clip: Box,
     }
     return bestD <= tol ? { d: bestD, x: bestX, y: bestY, run: bestRun } : null;
 }
+
+// ------------------------------------------------ helpers of the callers (6.3)
+
+/** Number of CSS px between two math points under `map` (the editor's and the note's drags). */
+export function pxBetween(a: Pt, b: Pt, map: ScreenMap): number {
+    return Math.hypot((a.x - b.x) * map.kx, (a.y - b.y) * map.ky);
+}
+
+/** Nearest point (CSS px metric) of a hit shape to `p`, and the index of its run (-1 for a point). */
+export function nearestPoint(shape: HitShape, p: Pt, map: ScreenMap): { at: Pt; run: number } {
+    let best = { at: shape.point ?? p, run: -1, d: Infinity };
+    const px = p.x * map.kx;
+    const py = p.y * map.ky;
+    shape.lines.forEach((line, run) => {
+        for (let i = 0; i < line.length; i++) {
+            const a = line[i];
+            const b = line[i + 1] ?? a;
+            const ax = a.x * map.kx;
+            const ay = a.y * map.ky;
+            const dx = b.x * map.kx - ax;
+            const dy = b.y * map.ky - ay;
+            const len2 = dx * dx + dy * dy;
+            const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+            const qx = ax + t * dx;
+            const qy = ay + t * dy;
+            const d = Math.hypot(px - qx, py - qy);
+            if (Number.isFinite(d) && d < best.d) best = { at: { x: qx / map.kx, y: qy / map.ky }, run, d };
+        }
+    });
+    return { at: best.at, run: best.run };
+}
