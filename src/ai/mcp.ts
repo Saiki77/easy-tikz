@@ -20,6 +20,8 @@ import { Data, Report, blocksOf, check, examples, fenced, minimize, parseJson, t
 import { LINE_BREAK, TextProblem, isChartText, parseChartText } from '../text/parse';
 import { printChartText, writeChartText } from '../text/print';
 import { inEnglish, t } from '../i18n';
+import { blocksFrom, columnText, placeColumnEnd } from '../columns/text'; // 6.3
+import { HALF_PX, Layout, LayoutError, MAX_WIDTH, MIN_WIDTH, NOTE_PX, keptLayout, layoutPatch, layoutSummary, readLayout, withPatch } from './layout'; // 6.3
 
 export const SERVER_NAME = 'easy-tikz';
 
@@ -34,6 +36,8 @@ export const INSTRUCTIONS = [
     'Before your first chart, read the guide with get_guide (the sections "Rules that prevent most mistakes" and "The text syntax" at least; a 6.0 topic by name, such as get_guide "Python" or "GeoGebra").',
     'Then: start from get_example, run check_chart until it reports no problems and its computed values match the request, look at it with render_chart, and put it into the note with add_chart (it refuses charts with problems).',
     'Never write easy-tikz blocks into notes by hand while these tools are available. The plugin does not differentiate or integrate: slopes and areas in labels are formulas you work out.',
+    // 6.3 AI
+    'Version 6.3 adds layout in the note: charts as columns beside the text, Markdown rows under a chart, resizing, labels placed by hand and the extrema of 3D surfaces. add_chart and update_chart take "layout" (align, width, rows, where the column ends) and write it for you; read get_guide "Layout".',
 ].join('\n');
 
 export interface NoteInfo {
@@ -60,6 +64,8 @@ export interface ChartHost {
     renderPng?(chart: Data): Promise<string | null>;
     /** How new blocks are written (the user's setting); text when left out. */
     blockFormat?(): 'text' | 'json';
+    /** 6.3: the fence languages of chart blocks, which end a column (the user's setting); easy-tikz when left out. */
+    chartTags?(): ReadonlySet<string>;
     /**
      * Tell the user what an AI app changed: `message` is a whole sentence in
      * the user's language that names the note (`path`, for a link to it).
@@ -100,6 +106,25 @@ const SLIDERS_SCHEMA = {
 const NOTE_SCHEMA = {
     type: 'string',
     description: 'The note: a vault path such as "Courses/Linear Programming.md", or a note name. Left out: the note open in Obsidian.',
+};
+/** 6.3: how the chart sits in the note, written into its block (and the column end line) for the AI app. */
+const LAYOUT_SCHEMA = {
+    type: 'object',
+    description: `Optional (6.3): how the chart sits in the note, written for you (get_guide "Layout"). A chart aligned left or right that leaves 240 px of a ${NOTE_PX} px note beside it is a column: the note's text after its block sits beside it.`,
+    properties: {
+        align: { type: 'string', enum: ['left', 'center', 'right'], description: '"left" or "right": the chart at that side, the text after it beside it when there is room; "center": it stands alone.' },
+        width: {
+            anyOf: [
+                { type: 'number', minimum: MIN_WIDTH, maximum: MAX_WIDTH },
+                { type: 'string', enum: ['half', 'full', 'auto'] },
+            ],
+            description: `Width in the note in px (${MIN_WIDTH} to ${MAX_WIDTH}; the note caps it), "half" (${HALF_PX}: half of a ${NOTE_PX} px note, room for a column), "full" (${NOTE_PX}) or "auto" (the chart's own width). It scales the picture; the chart line \`size W x H\` changes its shape.`,
+        },
+        rows: { type: 'array', items: { type: 'string' }, description: 'Rows of Markdown under the chart, in its column and at its width, such as ["The range is $R = 10.2$ m."]. They replace the rows it has; [] removes them. No code blocks.' },
+        columnEndAfter: { type: 'string', description: 'A whole line of the note after the chart, or a heading\'s text: the column ends after the paragraph that holds it (writes or moves the %% column end %% line). An error when none matches.' },
+        columnEnd: { type: 'string', enum: ['auto'], description: '"auto": the %% column end %% line goes, and the column ends by itself (as tall as the chart and its rows).' },
+    },
+    additionalProperties: false,
 };
 
 /** Problems of a chart's text, one line each with where they are. */
@@ -144,14 +169,16 @@ function chartArg(value: unknown): ChartInput {
  * when they are in it, else written in it (words become Full LaTeX line by
  * line, comments kept).
  */
-function blockFor(input: ChartInput, host: ChartHost): string {
+function blockFor(input: ChartInput, host: ChartHost, laidOut = false): string {
     const format = host.blockFormat ? host.blockFormat() : 'text';
     if (format === 'json') return fenced(input.data);
     const full = chartLanguage() === 'full';
     let body: string;
     if (input.text !== null && isFullText(input.text) === full) body = input.text;
     else if (input.text !== null && full) body = wordsToFull(input.text);
-    else body = printChartText(input.data);
+    else return '```easy-tikz\n' + printChartText(input.data) + '\n```';
+    // 6.3: a layout changed the chart: the AI's lines as written, with the lines of the layout.
+    if (laidOut) body = writeChartText(body, input.data);
     return '```easy-tikz\n' + body + '\n```';
 }
 
@@ -253,6 +280,61 @@ export function insertBlock(old: string, block: string, opts: { after?: string; 
     return { text: out.join('\n'), line: lines.length ? lines.length + 2 : 1 };
 }
 
+/**
+ * The guide in parts, one per ## or ### heading. A heading inside a code
+ * block (a note shown as an example, 6.3) is part of the example.
+ */
+function guideParts(guide: string): string[] {
+    const parts: string[][] = [[]];
+    let fence: string | null = null;
+    for (const line of guide.split('\n')) {
+        const m = /^\s*(`{3,}|~{3,})/.exec(line);
+        if (fence) {
+            if (m && m[1][0] === fence[0] && m[1].length >= fence.length && !line.trim().slice(m[1].length).trim()) fence = null;
+        } else if (m) fence = m[1];
+        else if (/^#{2,3} /.test(line) && parts[parts.length - 1].length) parts.push([]);
+        parts[parts.length - 1].push(line);
+    }
+    return parts.map((p) => p.join('\n'));
+}
+
+/** 6.3: the fence languages of chart blocks (a chart block ends a column). */
+function tagsOf(host: ChartHost): ReadonlySet<string> {
+    return host.chartTags ? host.chartTags() : new Set(['easy-tikz']);
+}
+
+/**
+ * 6.3: the note's lines with the column end of the chart block whose
+ * closing fence is line `close` (0-based) placed as the layout says: after
+ * the block of the note (a paragraph, a list, a heading) that holds the
+ * line `columnEndAfter` names, or none (`columnEnd: "auto"`), with the
+ * plugin's own placeColumnEnd. Only lines of the text a column can hold
+ * match: after the chart, up to the next rule or chart block, outside code.
+ * null when the layout says nothing about the column end.
+ */
+function placeEnd(lines: string[], close: number, prefix: string, layout: Layout | null, tags: ReadonlySet<string>): string[] | null {
+    if (!layout || (layout.columnEndAfter === undefined && layout.columnEnd === undefined)) return null;
+    if (prefix !== '') throw new ToolError('The chart is in a callout, a quote or a list: such a chart is never a column, so it has no column end. Leave "columnEndAfter" and "columnEnd" out.');
+    if (layout.columnEnd === 'auto') return placeColumnEnd(lines, close, null, tags);
+    const want = layout.columnEndAfter ?? '';
+    const shielded = shieldedLines(lines);
+    const heading = (l: string) => /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(l.trim())?.[1] ?? null;
+    const candidates: Array<{ line: number; end: number }> = [];
+    for (const b of blocksFrom(lines, close + 1, tags)) {
+        if (b.kind === 'rule' || b.kind === 'chart') break;
+        if (b.kind !== 'text') continue;
+        for (let k = b.start; k <= b.end; k++) if (!shielded.has(k)) candidates.push({ line: k, end: b.end });
+    }
+    const hit = candidates.find((c) => lines[c.line].trim() === want) ?? candidates.find((c) => heading(lines[c.line])?.toLowerCase() === want.replace(/^#+\s*/, '').toLowerCase());
+    if (!hit) throw new ToolError(`"layout.columnEndAfter": no heading and no whole line of the text after the chart is ${JSON.stringify(want)}. A column holds the text after its chart up to the next --- line or chart block; code blocks never match. list_charts shows where the charts are.`);
+    return placeColumnEnd(lines, close, hit.end, tags);
+}
+
+/** 6.3: the column end line of the chart block whose closing fence is line `close` (0-based), 1-based; 0 when there is none. */
+function endLineOf(lines: readonly string[], close: number, tags: ReadonlySet<string>): number {
+    return columnText(lines, close, tags).endLine + 1;
+}
+
 /** Files AI agents read as instructions: a chart never goes there, whatever the note argument says. */
 const INSTRUCTION_FILES = new Set(['agents.md', 'claude.md', 'claude.local.md', 'gemini.md', 'codex.md', 'copilot-instructions.md', 'cursor.md', 'warp.md', 'conventions.md']);
 
@@ -283,7 +365,7 @@ const TOOLS: ToolDef[] = [
             const section = stringArg(args, 'section');
             const guide = guideWithLanguage(guideWithWords(GUIDE));
             if (!section) return text(guide);
-            const parts = guide.split(/\n(?=#{2,3} )/);
+            const parts = guideParts(guide);
             const want = section.toLowerCase();
             const head = (p: string) => p.split('\n')[0] || '';
             // 6.0 AI: a ## section comes with its ### subsections (The text syntax holds the lines of version 6).
@@ -375,7 +457,7 @@ const TOOLS: ToolDef[] = [
         name: 'add_chart',
         title: 'Add a chart to a note',
         description:
-            'Check the chart and write it into a note as an easy-tikz block; Obsidian shows it at once. Refused while the check reports problems. Without "note" it goes into the note open in Obsidian. A note that does not exist is only made with "create": true. Put the chart right below a heading or line with "after" (the whole line, or the text of a heading such as "Results") or in place of a placeholder line with "replace"; otherwise it goes at the end. Lines in code blocks and frontmatter never match, and notes with instructions for AI agents (AGENTS.md, CLAUDE.md, ...) are never written.',
+            'Check the chart and write it into a note as an easy-tikz block; Obsidian shows it at once. Refused while the check reports problems. Without "note" it goes into the note open in Obsidian. A note that does not exist is only made with "create": true. Put the chart right below a heading or line with "after" (the whole line, or the text of a heading such as "Results") or in place of a placeholder line with "replace"; otherwise it goes at the end. Lines in code blocks and frontmatter never match, and notes with instructions for AI agents (AGENTS.md, CLAUDE.md, ...) are never written. 6.3: "layout" sets how it sits in the note (aligned to a side with the text after it beside it, its width, rows under it, where its column ends).',
         inputSchema: {
             type: 'object',
             properties: {
@@ -384,58 +466,80 @@ const TOOLS: ToolDef[] = [
                 after: { type: 'string', description: 'Optional: a heading or whole line of the note to put the chart right below, such as "## Graphical solution" or just "Graphical solution". An error when none matches.' },
                 replace: { type: 'string', description: 'Optional: a placeholder line to replace with the chart, such as "(chart goes here)": the whole line, exactly once in the note, at most 200 characters.' },
                 create: { type: 'boolean', description: 'Optional: true to make the note when it does not exist yet. Without it a missing note is an error, so a misspelt name never makes a stray note.' },
+                layout: LAYOUT_SCHEMA,
             },
             required: ['chart'],
         },
         annotations: { destructiveHint: true, idempotentHint: false },
         async run(args, host) {
             const input = chartArg(args.chart);
-            const r = checked(input.data);
+            // 6.3: the layout's fields go into the chart before it is checked.
+            const layout = readLayout(args.layout);
+            const patch = layout ? layoutPatch(layout) : {};
+            const chart: ChartInput = { data: withPatch(input.data, patch), text: input.text };
+            const r = checked(chart.data);
             const { path, exists } = notePath(host, stringArg(args, 'note'));
             writable(path);
             if (!exists && args.create !== true) {
                 throw new ToolError(`There is no note ${path}. Check the name (active_note shows the open note), or pass "create": true to make it.`);
             }
-            const block = blockFor(input, host);
+            const block = blockFor(chart, host, Object.keys(patch).length > 0);
+            const tags = tagsOf(host);
             let where = '';
+            let laid = '';
             const replace = stringArg(args, 'replace');
             await host.write(path, (old) =>
                 inEnglish(() => {
                     const done = insertBlock(old, block, { after: stringArg(args, 'after'), replace });
                     where = replace !== undefined ? ` in place of line ${done.line}` : done.below ? ` below line ${done.below}; the chart starts at line ${done.line}` : ` at line ${done.line}`;
-                    return done.text;
+                    if (!layout) return done.text;
+                    // 6.3: the column end, counted from the new block's closing fence.
+                    let lines = done.text.split('\n');
+                    const b = blocksOf(done.text).find((x) => x.line === done.line);
+                    if (!b || !b.end) throw new ToolError('The new block was not found in the note; nothing was written.');
+                    lines = placeEnd(lines, b.end - 1, b.prefix, layout, tags) ?? lines;
+                    laid = `\nLayout: ${layoutSummary(chart.data, { prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(lines, b.end - 1, tags) })}.`;
+                    return lines.join('\n');
                 })
             );
             // After the write: the person's language holds again for the notice.
             host.notify(t(exists ? 'problems.ai.addedChart' : 'problems.ai.madeNote', { path }), path);
-            return text(`${exists ? `Added to ${path}${where}` : `Made the note ${path}`}.\n\n${reportText(r)}`);
+            return text(`${exists ? `Added to ${path}${where}` : `Made the note ${path}`}.${laid}\n\n${reportText(r)}`);
         },
     },
     {
         name: 'list_charts',
         title: 'List the charts in a note',
-        description: 'The easy-tikz charts in a note, numbered, each as the note writes it (text or JSON) and whether it has problems. Use it before update_chart.',
+        description: 'The easy-tikz charts in a note, numbered, each as the note writes it (text or JSON), whether it has problems and (6.3) how it sits in the note: aligned, width, rows, whether it is a column with text beside it, where its column ends. Use it before update_chart.',
         inputSchema: { type: 'object', properties: { note: NOTE_SCHEMA } },
         annotations: { readOnlyHint: true },
         async run(args, host) {
             const { path, exists } = notePath(host, stringArg(args, 'note'));
             if (!exists) throw new ToolError(`There is no note ${path}.`);
-            const blocks = chartsIn(await host.read(path));
+            const note = await host.read(path);
+            const blocks = chartsIn(note);
             if (!blocks.length) return text(`${path} has no easy-tikz charts.`);
             const out = [`${path}: ${blocks.length} chart${blocks.length > 1 ? 's' : ''}.`];
+            const lines = note.split('\n');
+            const tags = tagsOf(host);
             // After the await: English again for the checks.
             inEnglish(() =>
                 blocks.forEach((b, i) => {
                     let state: string;
+                    let data: Data | null = null;
                     if (isChartText(b.text)) {
                         const parsed = parseChartText(b.text);
                         const form = isFullText(b.text) ? 'Full LaTeX' : 'text';
                         state = parsed.problems.length || check(parsed.data).errors.length ? `${form}, has problems` : `${form}, ok`;
+                        data = parsed.data;
                     } else {
                         const parsed = parseJson(b.text);
                         state = parsed.ok ? (check(parsed.data).errors.length ? 'JSON, has problems' : 'JSON, ok') : `not valid JSON: ${parsed.message}`;
+                        if (parsed.ok) data = parsed.data;
                     }
-                    out.push('', `Chart ${i + 1} (line ${b.line}, ${state}):`, b.text.trim());
+                    // 6.3: how it sits in the note, with the line of its column end.
+                    const laid = data ? `, layout: ${layoutSummary(data, { prefix: b.prefix, endLine: b.end && !b.prefix ? endLineOf(lines, b.end - 1, tags) : 0 })}` : '';
+                    out.push('', `Chart ${i + 1} (line ${b.line}, ${state})${laid}:`, b.text.trim());
                 })
             );
             return text(out.join('\n'));
@@ -445,21 +549,32 @@ const TOOLS: ToolDef[] = [
         name: 'update_chart',
         title: 'Replace a chart in a note',
         description:
-            'Check the chart and put it in place of chart number "index" (from list_charts) of the note. Refused while the check reports problems. The block keeps its form: a text block takes text as given when it is in the same form (words, or Full LaTeX), and otherwise (a JSON chart, or text in the other form) rewrites only the lines whose object changed.',
+            'Check the chart and put it in place of chart number "index" (from list_charts) of the note. Refused while the check reports problems. The block keeps its form: a text block takes text as given when it is in the same form (words, or Full LaTeX), and otherwise (a JSON chart, or text in the other form) rewrites only the lines whose object changed. 6.3: the chart keeps its layout in the note (alignment, width, rows) unless the new chart or "layout" sets it; with "layout" and no "chart", only the layout changes and the chart stays as written.',
         inputSchema: {
             type: 'object',
-            properties: { index: { type: 'integer', minimum: 1, description: 'Which chart of the note, counting from 1.' }, chart: CHART_SCHEMA, note: NOTE_SCHEMA },
-            required: ['index', 'chart'],
+            properties: {
+                index: { type: 'integer', minimum: 1, description: 'Which chart of the note, counting from 1.' },
+                chart: { ...CHART_SCHEMA, description: `${CHART_SCHEMA.description} Optional with "layout": left out, the chart stays as the note writes it.` },
+                note: NOTE_SCHEMA,
+                layout: LAYOUT_SCHEMA,
+            },
+            required: ['index'],
         },
         annotations: { destructiveHint: true, idempotentHint: true },
         async run(args, host) {
-            const input = chartArg(args.chart);
-            const chart = input.data;
             const index = Number(args.index);
-            const r = checked(chart);
+            // 6.3: a layout alone changes only how the chart sits in the note.
+            const layout = readLayout(args.layout);
+            const given = args.chart === undefined || args.chart === null ? null : chartArg(args.chart);
+            if (!given && !layout) throw new ToolError('"chart" is required: the new chart (see get_guide). Only with "layout" (how the chart sits in the note) may it be left out.');
+            const patch = layout ? layoutPatch(layout) : {};
+            const r = given ? checked(withPatch(given.data, patch)) : null;
             const { path, exists } = notePath(host, stringArg(args, 'note'));
             writable(path);
             if (!exists) throw new ToolError(`There is no note ${path}. Use add_chart for a new one.`);
+            const tags = tagsOf(host);
+            let laid = '';
+            let kept = '';
             // The host may call this after an await of its own: English again inside.
             await host.write(path, (old) =>
                 inEnglish(() => {
@@ -469,19 +584,41 @@ const TOOLS: ToolDef[] = [
                     }
                     const b = blocks[index - 1];
                     if (!b.end) throw new ToolError(`Chart ${index} has no closing fence; fix the note first.`);
+                    const isText = isChartText(b.text) && !!b.text.trim();
+                    // The chart as the note holds it: its layout stays, and a layout alone changes it.
+                    let before: Data | null = null;
+                    if (isText) {
+                        const parsed = parseChartText(b.text);
+                        if (!given && parsed.problems.length) throw new ToolError(`Chart ${index} has problems in its text, so its layout is not changed alone. Fix them with "chart", or give the whole chart with "layout".\n\n${problemsText(parsed.problems)}`);
+                        before = parsed.data;
+                    } else {
+                        const parsed = parseJson(b.text);
+                        if (parsed.ok) before = parsed.data;
+                        else if (!given) throw new ToolError(`Chart ${index} is not valid JSON (${parsed.message}), so its layout is not changed alone. Give the whole chart with "chart".`);
+                    }
+                    const keep = given ? keptLayout(before, given.data) : {};
+                    if (Object.keys(keep).length) kept = `\nKept its layout from the note: ${Object.keys(keep).join(', ')} (change it with "layout").`;
+                    const chart = withPatch(withPatch(given ? given.data : (before as Data), keep), patch);
+                    const rewrite = Object.keys(keep).length > 0 || Object.keys(patch).length > 0;
                     const lines = old.split('\n');
                     let body: string[];
                     // Text in the block's own form goes in as given; otherwise the block is rewritten in its form, line by line.
-                    const given = input.text !== null && isFullText(input.text) === isFullText(b.text) ? input.text : null;
-                    if (isChartText(b.text) && b.text.trim()) body = (given ?? writeChartText(b.text.replace(/\s+$/, ''), chart)).split('\n');
+                    const same = given && given.text !== null && isFullText(given.text) === isFullText(b.text) ? given.text : null;
+                    if (isText) body = (same !== null && !rewrite ? same : writeChartText(same ?? b.text.replace(/\s+$/, ''), chart)).split('\n');
                     else body = fenced(chart).split('\n').slice(1, -1);
                     lines.splice(b.line, b.end - b.line - 1, ...body.map((l) => b.prefix + l));
-                    return lines.join('\n');
+                    if (!layout) return lines.join('\n');
+                    // 6.3: the column end, counted from the block's closing fence.
+                    const close = b.line + body.length;
+                    const placed = placeEnd(lines, close, b.prefix, layout, tags) ?? lines;
+                    laid = `\nLayout: ${layoutSummary(chart, { prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(placed, close, tags) })}.`;
+                    return placed.join('\n');
                 })
             );
             // After the write: the person's language holds again for the notice.
             host.notify(t('problems.ai.changedChart', { index, path }), path);
-            return text(`Chart ${index} of ${path} replaced.\n\n${reportText(r)}`);
+            if (!r) return text(`The layout of chart ${index} of ${path} changed; the chart itself is as it was.${laid}`);
+            return text(`Chart ${index} of ${path} replaced.${laid}${kept}\n\n${reportText(r)}`);
         },
     },
     {
@@ -529,7 +666,7 @@ export async function callTool(name: string, args: unknown, host: ChartHost): Pr
         const given = args && typeof args === 'object' && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
         return await inEnglish(() => tool.run(given, host));
     } catch (e) {
-        if (e instanceof ToolError) return text(e.message, true);
+        if (e instanceof ToolError || e instanceof LayoutError) return text(e.message, true);
         return text(`The tool failed: ${e instanceof Error ? e.message : String(e)}`, true);
     }
 }

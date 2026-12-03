@@ -755,7 +755,7 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
                 this.aiStatus = t('plugin.ai.noServerHere');
                 return;
             }
-            const server = new AiServer(new VaultChartHost(this.app, this.manifest.version, () => this.data.blockFormat), { port: this.data.aiPort, token: this.data.aiToken }, http);
+            const server = new AiServer(new VaultChartHost(this.app, this.manifest.version, () => this.data.blockFormat, () => new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz'])), { port: this.data.aiPort, token: this.data.aiToken }, http);
             try {
                 await server.start();
             } catch (e) {

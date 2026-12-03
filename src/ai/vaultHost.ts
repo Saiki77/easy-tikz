@@ -26,11 +26,17 @@ export class VaultChartHost implements ChartHost {
         private readonly app: App,
         readonly version: string,
         /** The user's setting for new blocks. */
-        private readonly format: () => 'text' | 'json' = () => 'text'
+        private readonly format: () => 'text' | 'json' = () => 'text',
+        /** 6.3: the fence languages of chart blocks (the setting that draws tikz blocks too); a chart block ends a column. */
+        private readonly tags: () => ReadonlySet<string> = () => new Set(['easy-tikz'])
     ) {}
 
     blockFormat(): 'text' | 'json' {
         return this.format();
+    }
+
+    chartTags(): ReadonlySet<string> {
+        return this.tags();
     }
 
     activeNote(): NoteInfo | null {
