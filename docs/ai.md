@@ -10,7 +10,7 @@ This guide is everything you need. It is served by the plugin's local AI server 
 2. **Start from an example.** With the AI server, `list_examples` and `get_example` give ready-made charts (linear program, areas between curves, tangent, level curves, market surplus, 3D, distributions, vectors, fractals, orbits, systems, GeoGebra and Python charts, and one finished chart per guide). Otherwise adapt one of the blocks in this guide ([Recipes](#recipes) has the striking ones).
 3. **Write the block.** One line per object: a `show` line first, so everything that matters is inside with a margin, then sliders, functions, shapes and labels. Leave out what the plugin fills in by itself.
 4. **Check it.** With the AI server, `check_chart` runs the plugin's own code. Fix every problem it reports (a problem in the text names its line and column). Then read what it computed: where each region is shaded or that it is empty, where curves are drawn, the coordinates of computed points, the final text and position of every label, and how much of each function lies inside the view. Check the ends of each slider's range too (`sliders` argument). `render_chart` shows you a picture of the result.
-5. **Put it in the note.** With the AI server, `add_chart` writes the block into the note (the open note, a named note, or a new one) and Obsidian shows it at once. Without it, write the block into the note yourself, or give it to the user as a fenced code block to paste into a note.
+5. **Put it in the note.** With the AI server, `add_chart` writes the block into the note (the open note, a named note, or a new one) and Obsidian shows it at once; its `layout` puts the chart beside the text, sets its width and adds rows under it ([Layout in the note](#layout-in-the-note-63-columns-rows-size-and-labels)). Without it, write the block into the note yourself, or give it to the user as a fenced code block to paste into a note.
 6. **Tell the user** what the chart shows, the key numbers, which sliders it has, and that clicking the chart opens the editor.
 
 ## Rules that prevent most mistakes
@@ -91,7 +91,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 | `keep all numbers`, `hide covered numbers` | What the clean look does with an axis number that a curve or a marked point covers: keep it, drawn over the curve with a halo (a white backdrop in the export), or leave it out. Without the line the person's setting **Covered numbers** decides (Hide by default); leave it out unless the person asks. |
 | `x numbers every pi/2` | The numbers on an axis (x, y or z): `every` a step (a formula; a step in pi prints in π), `at` chosen values each with an optional label in quotes (`x numbers at a "a", b "b"`), or `x numbers off` (no numbers, no tick marks; the grid stays). Without the line: automatic. |
 | `title ...`, `xlabel ...`, `ylabel ...`, `zlabel ...` | Title (a template) and axis names (plain text). Quote them when they hold a `|`. |
-| `size 12 x 6` | Size of the exported figure in cm; it also gives the chart its shape in the note. |
+| `size 12 x 6` | Size of the exported figure in cm; it also gives the chart its shape in the note, and the chart lays itself out again for it. |
 | `equal scale` | Same unit on both axes, so circles stay round. |
 | `polar` | Every function is r(θ), written with `theta`. A line `plot r(theta) = ...` makes the chart polar too. |
 | `3d` | A 3D chart. A surface or plane line makes the chart 3D too. |
@@ -100,6 +100,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 | `variables q, p` | Other axis letters. `x` and `y` keep working. |
 | `snippet` | The LaTeX export is only the tikzpicture, not a document. |
 | `set field = value` | Any chart field from the tables below, the value as JSON: `set showSlidersInNote = false`, `set displayWidth = 480`. |
+| `set displayAlign = "right"`, `set displayWidth = 350` | 6.3: the chart at the right (or `"left"`) of the note, 350 px wide (the picture scales). With 240 px of the note left beside it, the note's text after the block sits beside it: a column. See [Layout in the note](#layout-in-the-note-63-columns-rows-size-and-labels). |
 | `text below:` | Starts a row of Markdown under the chart in the note (6.3); every line after it, up to the next `text below:` or the end of the block, is that row. Chart lines go before the first `text below:`. |
 
 **Sliders:** `slider a from -1.1 to 1.1, starting at 0.8, in steps of 0.05`. `starting at` is optional (the slider starts at the low end), and so is `in steps of` (a step of about a hundredth of the range). Add `connected` when several charts of one note share the slider: `slider a from 0 to 2, connected` in two charts makes their sliders `a` move together in the note.
@@ -420,7 +421,8 @@ The linear program of the first section, in Full LaTeX:
 | `size 12 x 6`, `equal scale` | `width=12cm, height=6cm`, `axis equal` |
 | `3d`, `cube`, `polar`, `snippet`, `variables q, p` | `3d`, `cube`, `polar`, `snippet`, `variables={q, p}` |
 | `box 1 x 2 x 0.6` | `plot box ratio={1 2 0.6}` |
-| `set displayWidth = 480` | `displayWidth=480` (in `\axis`), or `\set{displayWidth = 480}` |
+| `set displayWidth = 480`, `set displayAlign = "right"` | `displayWidth=480, displayAlign="right"` (in `\axis`), or `\set{displayWidth = 480}` |
+| `text below:` and its lines | the same, after `\end{chart}` |
 | `slider c from 0 to 15, starting at 6, in steps of 0.1` | `\slider[min=0, max=15, start=6, step=0.1]{c}` |
 | `plot f(x) = x^2 from x = 0 to 4 in blue, thick` | `\plot[domain=0:4, blue, thick]{f(x) = x^2}` |
 | `with its tangent at a and its extrema`, `filled`, `with a legend`, `with the legend "f"` | `tangent=a, extrema`, `fill`, `legend`, `legend={f}` |
@@ -510,7 +512,8 @@ The options above set these fields. A `set` line or a `key=value` option can set
 | `boxRatio` | none | 3D only, with `boxAspect` `"custom"`: the lengths of the box, x : y : z, such as `[1, 2, 0.6]`. |
 | `showSlidersInNote` | `true` | Sliders under the chart in the note. Moving them never edits the note. |
 | `documentSetup` | `true` | The LaTeX export is a standalone document (`false`: only the tikzpicture). |
-| `displayWidth` `displayAlign` | (unset) | Width in px and `"left"`, `"center"` or `"right"` of the chart in the note. Usually leave them out. A chart aligned left or right with room beside it gets the note's text after it as a column. |
+| `displayWidth` `displayAlign` | (unset) | Width in px (it scales the picture) and `"left"`, `"center"` or `"right"` of the chart in the note. A chart aligned left or right that leaves 240 px of the note beside it gets the note's text after it as a column (6.3). With the AI server, set them with the `layout` of `add_chart` and `update_chart`. |
+| `previewSize` | `760` | The long side of the chart's canvas in px (320 to 1600). Resizing a chart by its edges in the note writes it, so its letters keep their size on screen. Leave it out. |
 | `textBelow` | (unset) | 6.3: rows of Markdown under the chart in the note, a list of strings (`text below:` lines in a text block). |
 | `fitY` | `false` | `true`: y fits itself to what the chart draws, live (a text chart with an x range and no y range sets it). |
 | `frames` | `false` | The LaTeX export draws every step side by side (the line `frames`). |
@@ -643,7 +646,7 @@ A line such as `y = x + 1` can be a function (then regions can use it by name, `
 
 ## Where labels go
 
-The labels of points, curves, regions and constraint lines are placed by the plugin: it tries the spots around each point and picks one that does not cover lines, points or other labels. There is no field to choose the side. When a label must sit somewhere exact, use a text label instead. A person can drag a label (and the title, the axis names, the legend) in the editor: the chart then has a `place ... at (x, y)` line for it (the field `places`); keep such lines as they are.
+The labels of points, curves, regions and constraint lines are placed by the plugin: it tries the spots around each point and picks one that does not cover lines, points or other labels. There is no field to choose the side. When a label must sit somewhere exact, use a text label, or a `place ... at (x, y)` line for it (6.3, [Labels placed by hand](#labels-placed-by-hand)). A person can drag a label (and the title, the axis names, the legend) in the editor: the chart then has a `place ... at (x, y)` line for it (the field `places`); keep such lines as they are.
 
 ### Text labels: `annotations`
 
@@ -715,6 +718,69 @@ slider h from 0 to 8, starting at 3
 plot z = x^2 + y^2 for x from -2 to 2 and y from -2 to 2 in blue, opacity 0.7
 draw the plane z = h in orange
 ```
+
+## Layout in the note (6.3): columns, rows, size and labels
+
+How a chart sits in its note. With the AI server, give `add_chart` or `update_chart` a `layout` and the tool writes these lines (and the column end line) for you: `{"align": "right", "width": "half", "rows": ["..."], "columnEndAfter": "..."}`; do not write them by hand then. Without the server, write them as shown here.
+
+### Charts as columns
+
+A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the note's text after its block sits beside it (the setting **Text beside narrow charts**, on by default). For a chart beside text:
+
+1. Align it to a side: `set displayAlign = "right"` (or `"left"`). Without the line, or with `"center"`, it stands alone.
+2. Make it narrow: `set displayWidth = 350`. The tools take a note to be 700 px wide (Obsidian's readable line length), so a column chart is at most 460 px wide; 350 is half the note (`"width": "half"`). Without `displayWidth` a chart is as wide as its canvas, 760 px on the paper's longer side (a 10 x 10 cm chart is 760 px wide): it fills the note and stands alone, even when aligned.
+3. Write the block before the paragraphs that go beside it. A column holds the blocks after its chart, never the ones above.
+
+Where the column ends: by itself it is as tall as the chart with its rows (every block that starts beside the chart is in it; the next one starts below). A `---` line or the next chart block ends it sooner. To end it after a chosen paragraph, the note has the line `%% column end %%` after that paragraph (an Obsidian comment: Reading view hides it); `"columnEndAfter"` writes or moves it, `"columnEnd": "auto"` removes it. A centred chart, or one too wide, stands alone and starts below a column above it. Charts in callouts, quotes and lists are never columns. `check_chart` says when a chart aligned to a side would not be a column, and `list_charts` shows how each chart sits.
+
+### Rows under a chart
+
+A line `text below:` in a block starts a row of Markdown under the chart, in its column and at its width: a list of formulas, a remark, a source. Every line after it, up to the next `text below:` or the end of the block, is that row. All chart lines go before the first `text below:`. In JSON: `"textBelow": ["row 1", "row 2"]`. Rows from AI apps hold no code blocks (no line that opens one) and no inline JavaScript queries (`` `$= ...` ``): other plugins would run them in the note.
+
+### Size
+
+- `size 8 x 6` sets the paper in cm: the chart's shape and the size of the export. The chart lays itself out again for it: ticks, legend and labels refit, nothing stretches.
+- `set displayWidth = 350` sets only how wide the note shows the chart (px): the picture scales, its letters too. The note's width caps it.
+- `set previewSize = 875` is the long side of the chart's canvas in px (320 to 1600, default 760). Resizing a chart by its edges in the note writes it, so the letters keep their size. Leave it out.
+
+`size` for the shape, `displayWidth` (the layout's `width`) for the width in the note.
+
+### Labels placed by hand
+
+`place the title at (2.5, 27)`, `place the x axis name at (...)`, `place the y axis name at (...)`, `place the legend at (...)`, `place the label of P1 at (...)` and `place label 2 of P1 at (...)` put a label's centre at a point in the chart's numbers (2D; JSON: `"places"`). The plugin finds good spots by itself, so write them only when the person asks for a label at an exact spot, and keep the lines a person wrote by dragging.
+
+### Extrema of surfaces
+
+`plot z = x^3 - 3x - y^3 + 3y, with its extrema` marks the minima, maxima and saddle points of a surface in the box; `with its extrema and their values` writes their coordinates (see [3D](#3d)).
+
+### Interactive numbers
+
+A number in a chart stays a number. To make it interactive, make it a slider (`slider a from 0 to 5, starting at 1`) and write `a` in the formula: the note shows the slider under the chart. In the editor a person can turn numbers into sliders (**Numbers to sliders**) and drag a 2D chart's objects in the note to try changes; neither is written by an AI app.
+
+### Example
+
+The note after `add_chart` with `"after": "Throwing a ball"` and `"layout": {"align": "right", "width": "half", "rows": ["The range is $R = 10.2$ m."], "columnEndAfter": "It is highest halfway, at $x = 5.1$ m, where $h = 2.55$ m."}`. The two paragraphs sit beside the chart, and the next heading starts below it:
+
+````markdown
+## Throwing a ball
+
+```easy-tikz
+show x from 0 to 10.5 and y from 0 to 3.4
+set displayAlign = "right"
+set displayWidth = 350
+plot $h(x) = x - 0.0981x^2$ in teal, thick, from x = 0 to 10.19, with its extrema
+text below:
+The range is $R = 10.2$ m.
+```
+
+A ball thrown at 45° with $v_0 = 10$ m/s follows the parabola on the right; air resistance is left out.
+
+It is highest halfway, at $x = 5.1$ m, where $h = 2.55$ m.
+
+%% column end %%
+
+## Energy
+````
 
 ## Recipes
 
@@ -876,7 +942,7 @@ write "softmax(u / T) = {softmax(u / T)}" at (-3.8, 2.6)
 
 ## The local AI server
 
-When the user switches on **AI access** (in the editor's AI tab or the Easy Graphs Charts and TikZ settings), the plugin answers on `http://127.0.0.1:27150`. The port can be changed, so use the address the user gives you. Every request needs the token: the header `Authorization: Bearer <token>`, or `?token=<token>` at the end of the address for apps that cannot send headers. A POST must send its body as JSON with `Content-Type: application/json`. The AI tab shows ready-made connection lines for AI apps; agents that work in the vault can also read the token from the plugin's data file, `<config folder>/plugins/easy-tikz/data.json` (field `aiToken`; the config folder is usually `.obsidian`). The server only answers on this computer and refuses requests from web pages. It adds `easy-tikz` blocks to Markdown notes and replaces them, nothing else: never in hidden folders and never in files with instructions for AI agents (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, ...). It computes one chart at a time and refuses charts over its limits (at most 50 functions, 100 shapes, 100 text labels, 10 surfaces, 200 levels per curve, 1000 listed points, 2000 characters per field and 20000 per script, and functions that call each other so often that one point costs over 1000 evaluations). Obsidian shows a notice every time it writes, with Undo when it changed an existing note.
+When the user switches on **AI access** (in the editor's AI tab or the Easy Graphs Charts and TikZ settings), the plugin answers on `http://127.0.0.1:27150`. The port can be changed, so use the address the user gives you. Every request needs the token: the header `Authorization: Bearer <token>`, or `?token=<token>` at the end of the address for apps that cannot send headers. A POST must send its body as JSON with `Content-Type: application/json`. The AI tab shows ready-made connection lines for AI apps; agents that work in the vault can also read the token from the plugin's data file, `<config folder>/plugins/easy-tikz/data.json` (field `aiToken`; the config folder is usually `.obsidian`). The server only answers on this computer and refuses requests from web pages. It adds `easy-tikz` blocks to Markdown notes and replaces them, and writes or removes the `%% column end %%` line of a chart's column (6.3), nothing else: never in hidden folders and never in files with instructions for AI agents (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, ...). Rows under a chart from an AI app hold no code blocks and no inline JavaScript queries. It computes one chart at a time and refuses charts over its limits (at most 50 functions, 100 shapes, 100 text labels, 10 surfaces, 200 levels per curve, 1000 listed points, 2000 characters per field and 20000 per script, and functions that call each other so often that one point costs over 1000 evaluations). Obsidian shows a notice every time it writes, with Undo when it changed an existing note.
 
 - **MCP:** `POST /mcp` (Streamable HTTP). AI apps that speak MCP get the tools below.
 - **Plain HTTP:** `GET /guide` returns this guide, `GET /tools` lists the tools, and `POST /tools/<name>` with the arguments as a JSON body calls one. For example (with `PORT` and `TOKEN` from the user):
@@ -901,7 +967,19 @@ Computed values: P1_n = 1, P1_val = 9, P1_x = 3, P1_y = 1
 
 With problems, the first line is `2 problems: fix them, then check again.`, followed by one `PROBLEM` line each (problems in the text name their line and column; a script's problems name the script line too). `add_chart` and `update_chart` refuse such a chart with `"ok": false` and the same lines, and write nothing. A `NOTE` line is information (a step limit reached, what a script printed). For version 6 objects the check also reports, one line each: the value of every let name (a matrix with its determinant, trace, eigenvalues and eigenvectors), a set on an axis as intervals, the rest points with their kinds, where each solution and orbit starts and ends, the map of a transform, the eigenvalues, each GeoGebra object in numbers, what a script gives the chart, reads and draws, the steps (which object arrives in which), what moves on the clock, and which objects are pictures (PNG files in the export).
 
-Every `chart` argument is the text of a block (a string; a fenced block is fine too), in words or in Full LaTeX, or a JSON object. `add_chart` writes the block in the form the user chose in the settings (text by default, in their chart language: text in the other form is written in theirs); `update_chart` keeps the form the chart has in the note (JSON, words or Full LaTeX), and for text it rewrites only the lines whose object changed.
+Every `chart` argument is the text of a block (a string; a fenced block is fine too), in words or in Full LaTeX, or a JSON object. `add_chart` writes the block in the form the user chose in the settings (text by default, in their chart language: text in the other form is written in theirs); `update_chart` keeps the form the chart has in the note (JSON, words or Full LaTeX), and for text it rewrites only the lines whose object changed. `update_chart` also keeps the chart's layout in the note (`displayAlign`, `displayWidth`, `previewSize`, rows) when the new chart leaves it out.
+
+The `layout` argument of `add_chart` and `update_chart` (6.3, [Layout in the note](#layout-in-the-note-63-columns-rows-size-and-labels)) is an object; every key is optional:
+
+| Key | Value | Writes |
+| --- | --- | --- |
+| `align` | `"left"`, `"center"` or `"right"` | `set displayAlign = "right"` (`"center"` removes the line). |
+| `width` | px from 200 to 2000, `"half"` (350: half of a 700 px note), `"full"` (700) or `"auto"` (the chart's own width) | `set displayWidth = 350` (`"auto"` removes the line). |
+| `rows` | a list of Markdown texts | the `text below:` rows (`"textBelow"` in JSON), in place of the rows the chart has; `[]` removes them. |
+| `columnEndAfter` | a whole line of the note after the chart, or a heading's text | the line `% column end %` after the paragraph (or list, or heading) that holds it; an error when none matches. |
+| `columnEnd` | `"auto"` | removes the `% column end %` line: the column ends by itself. |
+
+The tools write it in the block's own form (text lines or JSON fields) and answer with a `Layout:` line: alignment, width, rows, whether the chart is a column in a 700 px note, and the line of its column end.
 
 | Tool | Arguments | Does |
 | --- | --- | --- |
@@ -910,8 +988,8 @@ Every `chart` argument is the text of a block (a string; a fenced block is fine 
 | `get_example` | `id`, `format` (optional: `"json"` for a JSON block) | One of them as a text block, with what the plugin fills in left out. |
 | `check_chart` | `chart`, `sliders` (optional, such as `{"a": 2}`) | Problems, ignored fields, and what the chart computes. |
 | `render_chart` | `chart`, `sliders` (optional) | A PNG picture of the chart: the last step, the still frame of what moves, a 3D chart in its set view. |
-| `add_chart` | `chart`, `note` (optional: path or name; the open note when left out), `after` (optional: a heading or whole line of the note, such as `## Results` or just `Results`; the chart goes right below it), `replace` (optional: a placeholder line such as `(chart goes here)`: the whole line, once in the note, at most 200 characters), `create` (optional: `true` to make the note when it does not exist) | Checks the chart and writes it into the note. Lines in code blocks and frontmatter never match. Refused while the check reports problems, when `after` or `replace` match no line, for a note that does not exist unless `create` is true, and for instruction files of AI agents. The answer names line numbers, not the note's text. |
-| `list_charts` | `note` (optional) | The charts in a note, numbered, each as the note writes it. |
-| `update_chart` | `index`, `chart`, `note` (optional) | Replaces chart number `index` of the note. |
+| `add_chart` | `chart`, `note` (optional: path or name; the open note when left out), `after` (optional: a heading or whole line of the note, such as `## Results` or just `Results`; the chart goes right below it), `replace` (optional: a placeholder line such as `(chart goes here)`: the whole line, once in the note, at most 200 characters), `create` (optional: `true` to make the note when it does not exist), `layout` (optional, above) | Checks the chart and writes it into the note. Lines in code blocks and frontmatter never match. Refused while the check reports problems, when `after` or `replace` match no line, for a note that does not exist unless `create` is true, and for instruction files of AI agents. The answer names line numbers, not the note's text. |
+| `list_charts` | `note` (optional) | The charts in a note, numbered, each as the note writes it, with its layout: alignment, width, rows, column or alone, the line of its column end. |
+| `update_chart` | `index`, `chart` (optional with `layout`), `note` (optional), `layout` (optional) | Replaces chart number `index` of the note, keeping its layout. With `layout` and no `chart`, only the layout changes. |
 | `export_latex` | `chart`, `standalone` (optional, default true) | The pgfplots code the plugin exports. A coloured plane or bifurcation diagram is a PNG the code names (`\addplot graphics`): the answer says so; the PNG goes beside the .tex file (the editor's Copy LaTeX saves it). |
 | `active_note` | | The open note: path and headings. |

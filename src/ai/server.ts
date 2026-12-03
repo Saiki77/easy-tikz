@@ -12,9 +12,13 @@
  *     JSON (Content-Type: application/json);
  *   - one tool call runs at a time, bodies are small, connections are capped;
  *   - the tools add easy-tikz blocks to Markdown notes (at the end, below a
- *     heading or in place of a placeholder line) and replace them, never
+ *     heading or in place of a placeholder line) and replace them, and write
+ *     or remove the `%% column end %%` line of a chart's column (6.3), never
  *     anything else and never in files with instructions for AI agents, and
- *     the plugin shows a notice for every write.
+ *     the plugin shows a notice for every write;
+ *   - rows under a chart (Markdown the note shows, 6.3) hold no code blocks
+ *     and no inline JavaScript queries, so no other plugin runs code from an
+ *     AI app's text.
  *
  * Everything it answers is English (the tools run inside inEnglish, see
  * src/ai/mcp.ts); only the error of start(), which the settings show to the

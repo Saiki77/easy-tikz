@@ -129,6 +129,8 @@ export function agentsSection(configDir: string, port: number, version = 'main')
         `- When the server does not answer, follow https://github.com/Saiki77/easy-tikz/blob/${version}/docs/ai.md (the guide of the installed version) and write the block into the note yourself.`,
         // 6.0 AI
         '- Since version 6 a chart can also hold let names (vectors, matrices, complex numbers), sums, sets on an axis, steps that play (`then`), vector fields and systems in 2D and 3D, a matrix that moves the grid, orbits, fractals and coloured planes, Fourier circles, GeoGebra input lines and a `python:` block (NumPy and matplotlib style). The guide has a section for each; `check_chart` reports what they compute.',
+        // 6.3 AI
+        '- Since version 6.3 `add_chart` and `update_chart` take `"layout"`: a chart at the side with the note\'s text beside it (a column), its width, Markdown rows under it and where its column ends (the `%% column end %%` line). The guide\'s section "Layout in the note" explains it.',
         '- Never change other blocks than the ones you were asked about.',
         END,
     ].join('\n');

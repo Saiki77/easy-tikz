@@ -22,6 +22,7 @@ import type { Annotation, RendererConfig, Tool, ToolType } from '../types';
 import { Data, LIST_KEYS, canonical, clone, minimize } from '../chartdata';
 import { inEnglish } from '../i18n';
 import { chartLines, newReport, toolLine2D, toolLines3D, valuesLine } from './report6'; // 6.0 AI
+import { columnNotes, displayProblems } from './layout'; // 6.3
 
 export type { Data };
 export { canonical, clone, minimize };
@@ -680,6 +681,9 @@ function checkChart(data: Data, sliders: Record<string, number>): Report {
     }
     report.errors.push(...fieldNotes(data, loaded, defaults));
     report.errors.push(...texProblems(data));
+    // 6.3: how the chart sits in the note: valid fields, safe rows, and a chart aligned to a side that would not be a column.
+    report.errors.push(...displayProblems(data));
+    report.infos.push(...columnNotes(data));
     return report;
 }
 
