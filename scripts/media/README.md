@@ -43,8 +43,14 @@ The brand kit and the films also need a headless Chromium (the one Playwright ke
 `CHROMIUM_BIN`) and a TeX Live with New Computer Modern and Latin Modern, found with `kpsewhich` (nothing is
 copied into the repository: `brand/fonts.css` is generated and not committed).
 
-While a script runs, an Obsidian window opens behind your other windows. It ignores your mouse and does not take
-the keyboard, so you can keep working. It closes when the script ends.
+While a script runs, the test Obsidian stays out of your way: its windows are invisible, let your clicks through,
+never take the focus and never switch Spaces, and it has no Dock icon, so you can keep working, also in a
+full-screen app. Pictures still work, because the DevTools protocol takes them from the page, not from the screen.
+How: in the throwaway profile only, `obsidian-<version>.asar` is a one-file loader that makes the windows of that
+one process quiet and then starts the real app file, a copy in `userdata/app/` (`lib/obsidian.mjs`, quiet windows).
+`ETZ_SHOW=1` (or `--show` for the smoke test, `launch({ show: true })` in a script) shows the windows as before:
+behind your other windows, ignoring your mouse. The smoke test ends with the check that the test Obsidian never was
+the front app. Everything closes when the script ends.
 
 ## Commands
 

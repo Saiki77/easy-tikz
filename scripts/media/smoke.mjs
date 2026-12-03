@@ -13,23 +13,26 @@
 //   npm run media:smoke                 # plugin bundled from the current sources
 //   npm run media:smoke -- --root       # the main.js / styles.css in the repository root (after npm run build)
 //   npm run media:smoke -- --port 9350 --work /tmp/etz-smoke
+//   npm run media:smoke -- --show       # visible test windows (by default they are invisible and never take the focus)
 //
 // Prints one PASS / FAIL line per check and exits non-zero when a check failed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { PLUGIN_ID, PORTS, defaultWorkDir, importTs, launch } from './lib/obsidian.mjs';
+import { PLUGIN_ID, PORTS, SHOW_WINDOWS, defaultWorkDir, importTs, launch } from './lib/obsidian.mjs';
 
 const { values: args } = parseArgs({
     options: {
         port: { type: 'string' },
         work: { type: 'string' },
         root: { type: 'boolean', default: false },
+        // Show the test windows (also ETZ_SHOW=1). By default they are invisible and never take the focus (lib/obsidian.mjs, quiet windows).
+        show: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
     },
 });
 if (args.help) {
-    console.log('Usage: node scripts/media/smoke.mjs [--port 9341] [--work <dir>] [--root]');
+    console.log('Usage: node scripts/media/smoke.mjs [--port 9341] [--work <dir>] [--root] [--show]');
     process.exit(0);
 }
 const port = Number(args.port || process.env.ETZ_MEDIA_PORT || PORTS.smoke);
@@ -287,7 +290,7 @@ async function answerReplace(text) {
 // ------------------------------------------------------------------ app
 
 const started = await check('Obsidian starts and the plugin loads', async () => {
-    obs = await launch({ port, workDir, plugin: args.root ? 'root' : 'source', width: 1440, height: 900, theme: 'light' });
+    obs = await launch({ port, workDir, plugin: args.root ? 'root' : 'source', width: 1440, height: 900, theme: 'light', show: args.show || SHOW_WINDOWS });
     const v = await obs.versions();
     return `Obsidian ${v.obsidian}, Easy Graphs Charts and TikZ ${v.plugin}, ${args.root ? 'repository root build' : 'built from source'}`;
 });
@@ -2587,6 +2590,13 @@ if (started) {
 
         await check('no console errors in the whole run', async () => {
             assert(!obs.errors.length, obs.errors.map((e) => `${e.type}: ${e.text}`).join('\n'));
+        });
+
+        await check('the test Obsidian never takes the focus', async () => {
+            const taken = obs.focusTaken();
+            if (!obs.quietWindows) return `visible windows (--show): front app ${taken} times, not checked`;
+            assert(taken === 0, `it was the front app ${taken} times (checked every 250 ms)`);
+            return 'invisible windows, checked every 250 ms for the whole run';
         });
     } finally {
         await obs.quit();
