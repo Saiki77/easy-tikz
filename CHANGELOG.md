@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.0] - 2026-12-03
+
+Charts you shape right in the note: resize them like a pane, put text beside them, write under them, drag their curves, move their labels, and mark the critical points of surfaces.
+
+### Added
+
+- **Resize like a pane.** Hover a chart in a note for handles on its edges and corners. A corner scales the picture; the left and right edges change only its width and the bottom edge only its height. An edge changes the chart's paper (`size 9.2 x 7`), so ticks, legend and labels lay themselves out again and nothing stretches, while the letters keep their size. The width snaps to half the note; a double click on a handle goes back to the chart's own width. One write when you let go. The handles replace the width slider.
+- **Charts as columns.** A chart aligned left or right that leaves room beside it gets the text after it as a column, as tall as the chart and its rows; a `---` or the next chart ends it too. Hover the column to see where it starts; the **+** outside a side edge of a chart that stands alone makes it a column, the **×** on the dividing line ends it. Drag the end to choose more or less text: the note gets one hidden line `%% column end %%`. A centred chart always starts below a column above it. Setting **Text beside narrow charts** (on), in Reading view and Live Preview.
+- **Rows under a chart.** Markdown under a chart, in its column and at its width: the **+** under the chart adds a row, a click writes in it, and dragging across rows and Delete removes them. In the block: `text below:` (JSON `textBelow`).
+- **Drag charts in your notes.** A drag that starts on a curve, line, point or label of a 2D chart changes it as in the editor, with the same parts, locks and snapping. Nothing is written to the note: the change stays while the note is open, and the reset icon at the chart's top left takes it back. A click still opens the editor. Setting **Drag charts in notes** (on).
+- **Move labels in the editor.** Drag the title, an axis name, the legend or the label of an object where it reads best: the block gets `place the x axis name at (4.6, 1.2)` in the chart's own numbers, the PDF puts it at the same place, and a double click gives it back to the chart. Full LaTeX `\place[at={(4.6, 1.2)}]{x axis name}`, JSON `places`.
+- **Extrema of surfaces.** `plot f(x, y) = x^3 - 3x - y^3 + 3y with its extrema` marks the minima, maxima and saddle points of a 3D surface (Newton's method on the gradient, sorted by the Hessian); `with its extrema and their values` writes their coordinates. They follow sliders. Chips **Extrema** and **Show values** on the surface card; the export marks the same points.
+- **Numbers to sliders.** The ⋯ menu of a card lists the numbers of its object: **All numbers** makes each a slider (exponents stay numbers), every number has its own item, and a plane has **Height to a slider** with the chart's range on its axis. One undo step.
+
+### Fixed
+
+- A 3D surface without an x and y range of its own was drawn on -5 to 5 whatever the chart showed, far outside a smaller box (also in the PDF and on every 3D formula card). It now uses the chart's x and y range, and the preview clips surfaces to the box as the PDF does.
+- Axis names and the title stay inside the chart: a long y-axis name over an axis at the left edge was cut off ("nce s in m").
+
 ## [6.2.5] - 2026-11-26
 
 Formula recognition round 4 and new readers that turn formulas into charts.
