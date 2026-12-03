@@ -145,6 +145,8 @@ export interface PluginData {
     chartLanguage: 'words' | 'full';
     /** In Live Preview, a block being edited shows its chart under its lines (src/live.ts). */
     liveChart: boolean;
+    /** 6.3: drag the objects of a 2D chart in a note as in the editor, without saving (src/notes6/noteDrag.ts). */
+    noteDrag: boolean;
     /** Their own words for the pieces of the chart language (src/text/words.ts). */
     chartWords: ChartWords;
     /** Chart colours: the theme's own (default) or the fixed colours of the LaTeX export. */
@@ -187,6 +189,7 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
     formulaDefault3D: null,
     chartLanguage: 'words',
     liveChart: true,
+    noteDrag: true,
     chartWords: { words: {}, bundles: [], write: 'yours' },
     chartColours: 'theme',
     chartLook: 'clean',
