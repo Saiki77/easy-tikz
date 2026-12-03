@@ -11,7 +11,7 @@ import { MathContext, renameIdentifier, renameToolReferences } from './mathconte
 import { SceneCache, SceneIssue } from './scene';
 import { FitResult, fitSettings } from './fit';
 import { View } from './geometry';
-import { ChartExample, EXAMPLES, defaultParameter } from './migrate';
+import { ChartExample, EXAMPLES, defaultParameter, nextParameterName } from './migrate';
 import { V6_EXAMPLES, showcaseExamples } from './guides'; // 6.0 F2: V6_EXAMPLES
 import { beyondToolReads, renameInBeyondTool } from './beyond/tools';
 import { motionToolReads, renameInMotionTool } from './motion6/tools'; // 6.0 C
@@ -81,6 +81,7 @@ import {
 } from './drag/describe';
 import { EditHistory, HistoryEntry, PatchIO, patchEntry } from './drag/history';
 import { makeSliderEdit } from './drag/numbers';
+import { Axis, NumberChart, SliderPick, pickRange, planEdits, readNumberField, sliderRangeFor, writeNumberField } from './numberSliders'; // 6.3
 import { DragHintHandle, DragLayerHandle, createDragHint, createDragLayer } from './ui/dragLayer';
 import { BuildPanelHandle, createBuildPanel } from './ui/buildPanel';
 import { HelpPanelHandle, createHelpPanel } from './ui/helpPanel';
@@ -295,43 +296,6 @@ function nearestOnShape(shape: HitShape, p: Pt, map: ScreenMap): { at: Pt; run: 
         }
     });
     return { at: best.at, run: best.run };
-}
-
-/** Smallest 1, 2 or 5 times a power of ten that is at least `x` (> 0). */
-function niceCeil(x: number): number {
-    const mag = Math.pow(10, Math.floor(Math.log10(x)));
-    for (const m of [1, 2, 5, 10]) if (m * mag >= x * (1 - 1e-12)) return m * mag;
-    return 10 * mag;
-}
-
-/** The 1, 2 or 5 times a power of ten nearest to `x` (> 0). */
-function nearest125(x: number): number {
-    const mag = Math.pow(10, Math.floor(Math.log10(x)));
-    let best = mag;
-    for (const m of [1, 2, 5, 10]) if (Math.abs(m * mag - x) < Math.abs(best - x)) best = m * mag;
-    return best;
-}
-
-/** One step smaller on the 1-2-5 ladder (0.2 -> 0.1 -> 0.05). */
-function smaller125(step: number): number {
-    const mag = Math.pow(10, Math.floor(Math.log10(step) + 1e-9));
-    const m = Math.round(step / mag);
-    return m >= 5 ? 2 * mag : m >= 2 ? mag : 0.5 * mag;
-}
-
-/**
- * Range and step of a slider made from the dragged number `v` (SPEC3 1.11):
- * [0, nice(2v)] for v > 0, [nice(2v), 0] for v < 0, [-1, 1] for 0, the step
- * the 1-2-5 value nearest span / 100, made finer until `v` lies on the grid
- * (the slider must start exactly at the written number).
- */
-function sliderRangeFor(v: number): { min: number; max: number; step: number } {
-    const min = v > 0 ? 0 : v < 0 ? -niceCeil(-2 * v) : -1;
-    const max = v > 0 ? niceCeil(2 * v) : v < 0 ? 0 : 1;
-    let step = nearest125((max - min) / 100);
-    const onGrid = (s: number) => Math.abs((v - min) / s - Math.round((v - min) / s)) < 1e-6;
-    for (let i = 0; i < 12 && !onGrid(step); i++) step = smaller125(step);
-    return { min, max, step };
 }
 
 /** The number written in a token span: '6.6', '-2', '(-2)', a unicode minus. Null when it is not a plain number. */
@@ -3422,6 +3386,108 @@ export class TikzModal extends Modal implements PanelHost {
         this.history.push(entry);
         this.showUndoBar(entry);
         this.commit();
+    }
+
+    // ---------------------------------------------------------------- Numbers to sliders (6.3)
+
+    /**
+     * 6.3: the card menus' "Numbers to sliders" (src/ui/sliderMenu.ts): each
+     * picked number becomes a new slider that starts at it, named as the menu
+     * said (the next free name when that one was taken since), with the range
+     * of its kind (pickRange). All of them are one undo step: undo puts the
+     * numbers back where the text still holds the slider names and removes the
+     * sliders no field reads any more; redo makes them again.
+     */
+    slidersFromNumbers(picks: SliderPick[]): void {
+        if (!picks.length) return;
+        this.flushKeySession();
+        const chart = this.numberChart();
+        const params = this.list<Parameter>('parameters');
+        const taken = new Set<string>([
+            ...params.map((p) => p.name),
+            ...chart.functions.map((f) => f.name || ''),
+            ...chart.functions3D.map((f) => f.name || ''),
+            ...chart.tools.map((tool) => tool.name),
+        ]);
+        const names = picks.map((pick) => {
+            const name = taken.has(pick.name) ? nextParameterName(taken) : pick.name;
+            taken.add(name);
+            return name;
+        });
+        const { edits, made } = planEdits(picks, chart, names);
+        if (!edits.length) {
+            this.showMessage(t('editor.undo.numberEdited'));
+            return;
+        }
+        let view: (View & { zmin: number; zmax: number }) | null = null;
+        try {
+            view = this.settings.resolveView(this.math()).view;
+        } catch {
+            view = null;
+        }
+        const axisRange = (axis: Axis): [number, number] | null => {
+            if (!view || this.isPolar()) return null;
+            if (axis === 'z') return this.is3D() ? [view.zmin, view.zmax] : null;
+            return axis === 'x' ? [view.xmin, view.xmax] : [view.ymin, view.ymax];
+        };
+        const sliders: Parameter[] = made.map((i) => ({ name: names[i], value: picks[i].value, ...pickRange(picks[i], axisRange) }));
+        for (const edit of edits) writeNumberField(edit.ref, chart, edit.after);
+        this.settings.setValue('parameters', params.concat(sliders.map((s) => ({ ...s }))));
+        const list = sliders.map((s) => s.name).join(', ');
+        const one = sliders.length === 1 ? sliders[0] : null;
+        const entry: HistoryEntry = {
+            label: one ? madeSliderText(one.name, one.value) : t('build.sliders.made', { names: list }),
+            subject: one ? madeSliderSubject(one.name, one.value) : t('build.sliders.madeSubject', { names: list }),
+            undo: () => {
+                const now = this.numberChart();
+                let restored = false;
+                for (const edit of edits) {
+                    if (readNumberField(edit.ref, now) !== edit.after) continue;
+                    writeNumberField(edit.ref, now, edit.before);
+                    restored = true;
+                }
+                const gone = new Set(sliders.map((s) => s.name).filter((name) => !this.readsName(name)));
+                if (gone.size) {
+                    this.settings.setValue(
+                        'parameters',
+                        this.list<Parameter>('parameters').filter((p) => !gone.has(p.name))
+                    );
+                    restored = true;
+                }
+                this.commit();
+                return restored;
+            },
+            redo: () => {
+                const now = this.numberChart();
+                let redone = false;
+                for (const edit of edits) {
+                    if (readNumberField(edit.ref, now) !== edit.before) continue;
+                    writeNumberField(edit.ref, now, edit.after);
+                    redone = true;
+                }
+                const have = new Set(this.list<Parameter>('parameters').map((p) => p.name));
+                const back = sliders.filter((s) => !have.has(s.name) && this.readsName(s.name)).map((s) => ({ ...s }));
+                if (back.length) {
+                    this.settings.setValue('parameters', this.list<Parameter>('parameters').concat(back));
+                    redone = true;
+                }
+                this.commit();
+                return redone;
+            },
+        };
+        this.history.push(entry);
+        this.showUndoBar(entry);
+        this.commit();
+    }
+
+    /** The parts of the chart whose fields the card menus turn into sliders (live objects). */
+    private numberChart(): NumberChart {
+        return {
+            functions: this.list<FunctionParameters>('functions'),
+            functions3D: this.list<Function3DParameters>('functions3D'),
+            tools: this.list<Tool>('tools'),
+            annotations: this.list<Annotation>('annotations'),
+        };
     }
 
     /** True when any expression, template or range of the chart reads `name` (same fields as rename()). */

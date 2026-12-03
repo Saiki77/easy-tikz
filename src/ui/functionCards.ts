@@ -22,6 +22,8 @@ import { MESH_OPACITY, opacityValue } from '../opacity';
 import { MAX_PREVIEW_SAMPLES_3D } from '../renderer3d';
 import { UserTemplate } from '../templates';
 import { CardActions, PanelHost } from './host';
+import { functionNumberFields, surfaceNumberFields } from '../numberSliders'; // 6.3
+import { numberSliderItems } from './sliderMenu'; // 6.3
 import {
     CardShellHandle,
     ChipHandle,
@@ -335,8 +337,9 @@ class CardFields {
     }
 }
 
-/** Duplicate / Move up / Move down / [Save as template] / Delete. */
-function fillCardMenu(menu: Menu, actions: CardActions, opts: FunctionCardOptions, saveTemplate: (() => void) | null, extra?: (menu: Menu) => void): void {
+/** [Numbers to sliders] / Duplicate / Move up / Move down / [Save as template] / Delete. */
+function fillCardMenu(menu: Menu, actions: CardActions, opts: FunctionCardOptions, saveTemplate: (() => void) | null, extra?: (menu: Menu) => void, top?: (menu: Menu) => void): void {
+    top?.(menu); // 6.3: Numbers to sliders
     const pos = opts.position ? opts.position() : null;
     menu.addItem((i) => i.setTitle(t('common.duplicate')).setIcon('copy').onClick(() => actions.duplicate()));
     menu.addItem((i) =>
@@ -479,7 +482,16 @@ export function createFunctionCard(
         onVisibleChange: setVisible,
         // Parametric functions have no template shape (templates store one expression).
         // 6.0 C: Show in a new step.
-        menu: (m) => fillCardMenu(m, actions, opts, host.plugin && !fn.parametric ? () => void saveTemplate() : null, (mm) => stepMenu(mm, fn, host.settings.serialize(), () => host.commit())),
+        // 6.3: Numbers to sliders at the top.
+        menu: (m) =>
+            fillCardMenu(
+                m,
+                actions,
+                opts,
+                host.plugin && !fn.parametric ? () => void saveTemplate() : null,
+                (mm) => stepMenu(mm, fn, host.settings.serialize(), () => host.commit()),
+                (mm) => numberSliderItems(mm, host, functionNumberFields(fn))
+            ),
         collapsed: ui.collapsed,
         onCollapsedChange: (c) => {
             ui.collapsed = c;
@@ -898,6 +910,10 @@ export function createSurfaceCard(
 ): FunctionCardHandle {
     const ui: CardUiState = opts.ui ?? { collapsed: false, optionsOpen: false };
     const displayName = () => surface.name || (opts.fallbackName ? opts.fallbackName() : '');
+    const surfaceIndex = () => {
+        const all = host.settings.getValue<unknown>('functions3D');
+        return Array.isArray(all) ? all.indexOf(surface) : -1;
+    };
 
     const saveTemplate = () =>
         saveUserTemplate(host, surface.expression.trim().slice(0, 40) || t('build.saveTemplate.defaultName3D'), (name) => ({
@@ -938,7 +954,8 @@ export function createSurfaceCard(
             else surface.hidden = true;
             host.requestUpdate();
         },
-        menu: (m) => fillCardMenu(m, actions, opts, host.plugin ? () => void saveTemplate() : null),
+        // 6.3: Numbers to sliders at the top.
+        menu: (m) => fillCardMenu(m, actions, opts, host.plugin ? () => void saveTemplate() : null, undefined, (mm) => numberSliderItems(mm, host, surfaceNumberFields(surface, surfaceIndex()))),
         collapsed: ui.collapsed,
         onCollapsedChange: (c) => {
             ui.collapsed = c;
