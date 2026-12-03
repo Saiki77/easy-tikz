@@ -100,6 +100,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 | `variables q, p` | Other axis letters. `x` and `y` keep working. |
 | `snippet` | The LaTeX export is only the tikzpicture, not a document. |
 | `set field = value` | Any chart field from the tables below, the value as JSON: `set showSlidersInNote = false`, `set displayWidth = 480`. |
+| `text below:` | Starts a row of Markdown under the chart in the note (6.3); every line after it, up to the next `text below:` or the end of the block, is that row. Chart lines go before the first `text below:`. |
 
 **Sliders:** `slider a from -1.1 to 1.1, starting at 0.8, in steps of 0.05`. `starting at` is optional (the slider starts at the low end), and so is `in steps of` (a step of about a hundredth of the range). Add `connected` when several charts of one note share the slider: `slider a from 0 to 2, connected` in two charts makes their sliders `a` move together in the note.
 
@@ -506,7 +507,8 @@ The options above set these fields. A `set` line or a `key=value` option can set
 | `boxRatio` | none | 3D only, with `boxAspect` `"custom"`: the lengths of the box, x : y : z, such as `[1, 2, 0.6]`. |
 | `showSlidersInNote` | `true` | Sliders under the chart in the note. Moving them never edits the note. |
 | `documentSetup` | `true` | The LaTeX export is a standalone document (`false`: only the tikzpicture). |
-| `displayWidth` `displayAlign` | (unset) | Width in px and `"left"`, `"center"` or `"right"` of the chart in the note. Usually leave them out. |
+| `displayWidth` `displayAlign` | (unset) | Width in px and `"left"`, `"center"` or `"right"` of the chart in the note. Usually leave them out. A chart aligned left or right with room beside it gets the note's text after it as a column. |
+| `textBelow` | (unset) | 6.3: rows of Markdown under the chart in the note, a list of strings (`text below:` lines in a text block). |
 | `fitY` | `false` | `true`: y fits itself to what the chart draws, live (a text chart with an x range and no y range sets it). |
 | `frames` | `false` | The LaTeX export draws every step side by side (the line `frames`). |
 | `stillTime` | `0` | The time in seconds at which the export, print and SVG files draw moving objects. |
