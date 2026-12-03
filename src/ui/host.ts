@@ -11,6 +11,7 @@ import { UserTemplate } from '../templates';
 import type { ChartDraft } from '../templates';
 import type { HistoryEntry } from '../drag/history';
 import type { WhatsNewActions } from './whatsNewModal';
+import type { SliderPick } from '../numberSliders'; // 6.3
 
 /** The plugin object the modal receives (main.ts implements it). */
 export interface PluginHost {
@@ -146,6 +147,14 @@ export interface PanelHost {
 
     /** Switch the left panel to a tab. */
     showTab(tab: 'build' | 'chart' | 'code' | 'help' | 'ai'): void;
+
+    /**
+     * Optional (6.3): turn numbers written in fields into new sliders, as
+     * one undo step, the way "Make slider" does after a drag. The card
+     * menus' "Numbers to sliders" items call it (src/ui/sliderMenu.ts);
+     * without it they are not shown.
+     */
+    slidersFromNumbers?(picks: SliderPick[]): void;
 }
 
 /** Common card actions handed to function and layer cards by the Build panel. */

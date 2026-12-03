@@ -54,6 +54,7 @@ src/
     formulaHover.ts  # every formula is a chart: the card next to a formula in a note, Insert chart, Open in the editor
     wordsModal.ts    # Chart words: the pieces of the language with your words, bundles, sharing
     slidersDock.ts   # Sliders dock under the preview
+    sliderMenu.ts    # 6.3: Numbers to sliders, the items at the top of a card's ... menu
     dragLayer.ts     # drag overlay over the chart (halo, ghost, pivot mark, snap ring) and the hint chip
     *.css            # per-panel styles
   beyond/            # beyond functions (5.0): data, probability, Riemann sums, slope fields (all pure but cards.ts)
@@ -118,6 +119,7 @@ src/
   latex.ts           # LaTeX math in formulas (5.0): LaTeX to the plain syntax, the $...$ of chart lines
   formula.ts         # a formula of a note as a chart (5.0): where formulas are, what kind, the chart lines, the default look (pure)
   mathcontext.ts     # MathContext: names, sliders, computed values, validation, quick fixes, templates
+  numberSliders.ts   # 6.3: the numbers written in an object's fields, the edit that makes each a slider, its name and range (pure)
   geometry.ts        # regions from inequalities, contours, crossings, optimisation, integer points
   scene.ts           # tools and function decorations as drawing primitives, shared by preview and export
   fit.ts             # auto-fit: round ranges that hold everything a chart draws (pure)

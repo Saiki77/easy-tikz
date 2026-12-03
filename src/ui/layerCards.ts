@@ -58,6 +58,8 @@ import { t } from '../i18n';
 import type { MessageKey } from '../i18n';
 import { setStep, stepMenu, stepRow } from '../motion6/steprow'; // 6.0 C
 import { lastStep, stepOf } from '../motion6/steps'; // 6.0 C
+import { labelNumberFields, toolNumberFields } from '../numberSliders'; // 6.3
+import { numberSliderItems, planeSliderItems } from './sliderMenu'; // 6.3
 
 /** A tool object (mutated in place inside settings 'tools') or a label (index into settings 'annotations'). */
 export type LayerItem = { kind: 'tool'; tool: Tool } | { kind: 'label'; index: number };
@@ -404,6 +406,11 @@ abstract class BaseCard implements LayerCardHandle {
     protected extraMenu(_menu: Menu): void {
         // Most cards have none.
     }
+    // 6.3
+    /** Items at the top of the card's menu: Numbers to sliders (src/ui/sliderMenu.ts). */
+    protected sliderMenu(_menu: Menu): void {
+        // Cards without numbers have none.
+    }
 
     /** Build the body, then sync everything once. Subclasses call this at the end of their constructor. */
     protected finish(): void {
@@ -663,6 +670,7 @@ abstract class BaseCard implements LayerCardHandle {
     // ------------------------------------------------------------ menu
 
     private fillMenu(menu: Menu): void {
+        this.sliderMenu(menu); // 6.3
         const { index, count } = this.position();
         menu.addItem((i) => i.setTitle(t('common.duplicate')).setIcon('copy').onClick(() => this.actions.duplicate()));
         menu.addItem((i) =>
@@ -879,6 +887,13 @@ export abstract class ToolCard<T extends Tool> extends BaseCard {
 
     protected extraMenu(menu: Menu): void {
         stepMenu(menu, this.tool, this.host.settings.serialize(), () => this.structural());
+    }
+
+    // 6.3: Numbers to sliders; a plane: Height to a slider.
+    protected sliderMenu(menu: Menu): void {
+        const tool: Tool = this.tool;
+        if (tool.type === 'plane3D') planeSliderItems(menu, this.host, tool);
+        else numberSliderItems(menu, this.host, toolNumberFields(tool));
     }
 
     protected syncShell(): void {
@@ -1934,6 +1949,12 @@ class LabelCard extends BaseCard {
     private ann(): Annotation {
         const list = this.settingsList<Annotation>('annotations');
         return list[this.index] ?? this.detached;
+    }
+
+    // 6.3: Numbers to sliders (its x, y and z).
+    protected sliderMenu(menu: Menu): void {
+        const a = this.settingsList<Annotation>('annotations')[this.index];
+        if (a) numberSliderItems(menu, this.host, labelNumberFields(a, this.index, this.host.is3D()));
     }
 
     protected source(): string {

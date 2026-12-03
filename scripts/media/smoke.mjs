@@ -1021,6 +1021,57 @@ if (started) {
             return `${before.join(' : ')}, then 0.5 : 1 : 0.5`;
         });
 
+        // 6.3: Numbers to sliders, at the top of a card's "..." menu, by real clicks.
+        await check('Numbers to sliders: All numbers on a surface, Height to a slider on a plane, one undo each', async () => {
+            await obs.openEditor();
+            await loadClean(
+                {
+                    v: 4, dimension: true, xmin: '-3', xmax: '3', ymin: '-3', ymax: '3', zmin: '-4', zmax: '4',
+                    functions3D: [{ name: 'f1', expression: '0.5x^2 - 0.3y^2', xDomain: '-3:3', yDomain: '-3:3', color: 'blue', wireframe: false, opacity: 1, samples: 30 }],
+                    tools: [{ id: 'pl1', type: 'plane3D', name: 'PL1', color: 'orange', axis: 'z', value: '1', fillOpacity: 0.4 }],
+                },
+                true
+            );
+            const menu = () => obs.call(() => Array.from(document.querySelectorAll('.menu .menu-item')).map((el) => (el.classList.contains('is-disabled') ? '(off) ' : '') + (el.textContent || '').trim()));
+            const open = async (card) => {
+                await obs.mouse.click({ selector: `${card} .etz-card-more` });
+                await obs.waitForSelector('.menu');
+                await obs.sleep(200);
+            };
+            const pick = async (text) => {
+                await obs.mouse.click({ selector: '.menu .menu-item', text });
+                await obs.waitFor(() => obs.call(() => !document.querySelector('.menu')), { timeout: 3000, message: 'the menu to close' });
+                await obs.sleep(150);
+            };
+            await open('.etz-fn-card.mod-surface');
+            const items = await menu();
+            assert(sameJson(items.slice(0, 4), ['Numbers to sliders', 'All numbers (0.5, 0.3)', '0.5 → slider a', '0.3 → slider b']), `the surface menu starts ${JSON.stringify(items.slice(0, 5))}`);
+            await pick('All numbers (0.5, 0.3)');
+            let chart = await obs.chart();
+            assert(chart.functions3D[0].expression === 'a*x^2 - b*y^2', `the surface reads ${chart.functions3D[0].expression}`);
+            const sliders = (chart.parameters || []).map((p) => `${p.name} ${p.value} ${p.min}:${p.max}:${p.step}`);
+            assert(sameJson(sliders, ['a 0.5 0:1:0.01', 'b 0.3 0:1:0.01']), `sliders ${JSON.stringify(sliders)}`);
+            const rows = await obs.call(() => document.querySelectorAll('.etz-dock .etz-dock-row').length);
+            assert(rows === 2, `the dock shows ${rows} sliders, not the two new ones`);
+            await open('.etz-layer-card.mod-plane');
+            assert((await menu())[0] === 'Height to a slider', `the plane menu starts ${(await menu())[0]}`);
+            await pick('Height to a slider');
+            chart = await obs.chart();
+            const h = (chart.parameters || []).find((p) => p.name === 'h');
+            assert(chart.tools[0].value === 'h' && h && h.min === -4 && h.max === 4 && h.step === 0.1, `plane ${chart.tools[0].value}, slider ${JSON.stringify(h)}`);
+            await open('.etz-layer-card.mod-plane');
+            assert((await menu())[0] === '(off) The height is a slider', `the plane menu then starts ${(await menu())[0]}`);
+            await obs.key('Escape');
+            await obs.blur();
+            await obs.key('z', { mod: true });
+            await obs.key('z', { mod: true });
+            await obs.sleep(200);
+            chart = await obs.chart();
+            assert(chart.functions3D[0].expression === '0.5x^2 - 0.3y^2' && chart.tools[0].value === '1' && !(chart.parameters || []).length, `after two undos: ${chart.functions3D[0].expression}, z = ${chart.tools[0].value}, ${(chart.parameters || []).length} sliders`);
+            await obs.closeEditor();
+            return 'a, b and h made and undone';
+        });
+
         // Notes: insert, render, sliders, edit from the note, save back.
         const note = 'Smoke test';
         let inserted = null;
