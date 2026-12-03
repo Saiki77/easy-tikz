@@ -50,7 +50,10 @@ How: in the throwaway profile only, `obsidian-<version>.asar` is a one-file load
 one process quiet and then starts the real app file, a copy in `userdata/app/` (`lib/obsidian.mjs`, quiet windows).
 `ETZ_SHOW=1` (or `--show` for the smoke test, `launch({ show: true })` in a script) shows the windows as before:
 behind your other windows, ignoring your mouse. The smoke test ends with the check that the test Obsidian never was
-the front app. Everything closes when the script ends.
+the front app. A picture taken while a mouse button is held (a resize, a drag) needs `launch({ opaque: true })`:
+quiet windows that are not see-through, still without the focus. In an invisible window, taking a picture ends the
+drag, so the picture shows the chart after it; `release-shots.mjs` runs those scenes that way. Everything closes when
+the script ends.
 
 ## Commands
 
@@ -63,6 +66,7 @@ node scripts/media/lib/example.mjs       # tour of the toolkit: 4 pictures and a
 node scripts/media/lib/example.mjs --out ~/Desktop/etz-example
 
 npm run media:guides                     # docs/guides/*.md and their screenshots, about 2 minutes
+node scripts/media/release-shots.mjs --out /tmp/shots   # the pictures of a release (6.3): README WebPs and the What's new popup's 1280 x 720 WebPs, to look at before copying
 
 npm run media:brand                      # brand kit: fonts.css, its tests, specimen.png, the proofs (to <tmp>/easy-tikz-media/brand)
 npm run media:brand -- --out /tmp/brand --only hero

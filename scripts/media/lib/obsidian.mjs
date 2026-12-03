@@ -161,6 +161,8 @@ function newestAsar() {
  * app.focus does nothing; no Dock icon), then starts the real app file,
  * which lives in userdata/app/ (Obsidian's loader does not look in
  * subfolders). Obsidian itself and the user's profile stay as they are.
+ * launch({ opaque: true }) keeps the quiet windows opaque (ETZ_QUIET_OPAQUE
+ * in the app's environment): a picture taken during a held drag needs it.
  */
 export const SHOW_WINDOWS = process.env.ETZ_SHOW === '1';
 
@@ -182,9 +184,10 @@ function writeAsar(file, name, content) {
 /** The main.js of the quiet loader: quiet windows, then the real app file at `real`. */
 const QUIET_LOADER = (real) => `
 const { app, BrowserWindow } = require('electron');
+const OPACITY = process.env.ETZ_QUIET_OPAQUE === '1' ? 1 : 0;
 const quiet = (w) => {
     try {
-        w.setOpacity(0);
+        w.setOpacity(OPACITY);
         w.setIgnoreMouseEvents(true);
     } catch (e) {}
 };
@@ -285,7 +288,7 @@ export async function buildPlugin(outDir) {
         logLevel: 'silent',
         treeShaking: true,
         // docs/ai.md is bundled as text (the AI server's guide), the film's poster of What's new as a data: URL, as esbuild.config.mjs does.
-        loader: { '.md': 'text', '.jpg': 'dataurl' },
+        loader: { '.md': 'text', '.jpg': 'dataurl', '.webp': 'dataurl' },
         plugins: [lazyNodeModules],
         outfile: path.join(outDir, 'main.js'),
     });
@@ -726,6 +729,9 @@ function keyDef(name) {
  *   sidebars    false (default) collapses both sidebars
  *   shield      true (default): the window ignores the real mouse and stays behind other windows (see shield())
  *   show        true: visible windows that may take the focus; default false (quiet windows that never do), or ETZ_SHOW=1
+ *   opaque      true: quiet windows that are not see-through (still no focus, no Dock icon, click-through). Needed
+ *               for a picture taken while a mouse button is held: an invisible window loses the page's pointer
+ *               capture when a picture is taken, which ends a drag before it is pictured
  *   ignoreErrors   RegExp[] of console errors that do not count
  *   quiet       no progress lines on stderr
  */
@@ -780,7 +786,8 @@ export async function launch(options = {}) {
             '-AppleShowScrollBars',
             'WhenScrolling',
         ],
-        { stdio: ['ignore', logFd, logFd] }
+        // Quiet windows that stay opaque (options.opaque): the loader reads this.
+        { stdio: ['ignore', logFd, logFd], env: { ...process.env, ETZ_QUIET_OPAQUE: options.opaque ? '1' : '0' } }
     );
     fs.closeSync(logFd);
     // How often the test Obsidian was the front app (quiet windows: never). The smoke test checks it at the end.
