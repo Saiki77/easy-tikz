@@ -104,6 +104,11 @@ export const plugin = {
     'plugin.settings.imageBackground.white': 'White',
     'plugin.settings.svgFiles.name': 'Charts as SVG files',
     'plugin.settings.svgFiles.desc': 'Every chart also lives as an SVG file in the attachment folder (Week 3 · chart 1.svg), white, updated when the note changes. Obsidian Publish, GitHub and other apps show it where the plugin does not run: embed it with ![[Week 3 · chart 1.svg]].',
+    // 6.3
+    'plugin.settings.inNotes.heading': 'Charts in notes',
+    'plugin.settings.textBeside.name': 'Text beside narrow charts',
+    'plugin.settings.textBeside.desc':
+        'A chart aligned left or right that leaves room beside it gets the text after it as a column: as tall as the chart and its rows, or down to the end line you drag. A rule (---) or the next chart ends it too.',
     'plugin.settings.liveChart.name': 'Chart under the block while you edit',
     'plugin.settings.liveChart.desc':
         'On by default. In Live Preview, a block you are editing shows its chart right under its lines, and the chart changes as you type. Off: the chart shows once the cursor leaves the block.',
@@ -203,10 +208,29 @@ export const plugin = {
     'plugin.chart.alignLeft': 'Align left',
     'plugin.chart.alignCenter': 'Center',
     'plugin.chart.alignRight': 'Align right',
-    'plugin.chart.width': 'Chart width',
+    // 6.3: resize like a pane, charts as columns, rows under a chart.
+    'plugin.chart.resize.corner': 'Chart size (corner). Arrow keys: 10 px. Double-click: natural width.',
+    'plugin.chart.resize.right': 'Chart width (right edge). Arrow keys: 10 px. Double-click: natural width.',
+    'plugin.chart.resize.left': 'Chart width (left edge). Arrow keys: 10 px. Double-click: natural width.',
+    'plugin.chart.resize.bottom': 'Chart height (bottom edge). Arrow keys: 10 px.',
+    /** The guide line a width snaps to. */
+    'plugin.chart.resize.half': 'Half the note',
+    /** The readout while a chart is resized: "9.8 × 7 cm · 56 % · text beside". */
+    'plugin.chart.resize.readout': '{size} cm · {percent} % · {place}',
+    'plugin.chart.resize.beside': 'text beside',
+    'plugin.chart.resize.alone': 'stands alone',
+    'plugin.chart.resize.tooWide': 'too wide: stands alone',
+    'plugin.columns.ends': 'Column ends',
+    'plugin.columns.endsHint': 'Drag up or down to choose where the column ends. Arrow keys: one block.',
+    'plugin.columns.close': 'End this column',
+    'plugin.columns.addLeft': 'Add column to the left',
+    'plugin.columns.addRight': 'Add column to the right',
+    'plugin.rows.add': 'Add row below',
+    'plugin.rows.field': 'Row text (Markdown)',
+    'plugin.rows.placeholder': 'Write here (Markdown, $math$ works)',
     'plugin.display.notFound':
-        'Easy Graphs Charts and TikZ could not find this chart in the note (it may be inside a callout, use a ~~~ fence, or have been edited), so its width and alignment were not saved.',
-    'plugin.display.saveFailed': 'Could not save the chart width or alignment: {error}',
+        'Easy Graphs Charts and TikZ could not find this chart in the note (it may be inside a callout, use a ~~~ fence, or have been edited), so the change (size, alignment, column or rows) was not saved.',
+    'plugin.display.saveFailed': 'Could not save the change to the chart in the note: {error}',
 
     // Axis ranges that fall back to their defaults (src/settings.ts). The text follows "xmax: ", which stays as it is: the problem line and the range fields read it.
     'plugin.range.notFinite': 'not a finite number',

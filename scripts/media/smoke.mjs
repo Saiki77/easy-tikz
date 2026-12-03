@@ -1879,6 +1879,61 @@ if (started) {
             );
         });
 
+        // 6.3: resize like a pane, charts as columns, rows under a chart, through real pointer input.
+        await check('columns (6.3): a chart aligned right is a column in Reading view and Live Preview; a drag on its left edge writes size, previewSize and the width once and keeps the letters\' size; a row added with + is written as text below:', async () => {
+            const note = 'Columns';
+            const para = (n) => `Paragraph ${n} beside the chart, long enough to wrap over two or three lines of the column next to it.`;
+            const block = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'title "Beside"', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 330', '```'].join('\n');
+            await obs.writeNote(note, `${block}\n${para(1)}\n\n${para(2)}\n\n${para(3)}\n\n---\n\nAfter the rule.\n`);
+            await obs.openNote(note, { mode: 'reading' });
+            const reading = '.workspace-leaf.mod-active .markdown-reading-view';
+            const layout = () =>
+                obs.call((root) => {
+                    const sizer = document.querySelector(`${root} .markdown-preview-sizer`);
+                    const host = sizer.querySelector('.etz-col-host');
+                    const text = Array.from(sizer.querySelectorAll(':scope > div.etz-col-text'));
+                    const box = sizer.querySelector('.etz-inline-box');
+                    const tick = box ? Array.from(box.querySelectorAll('svg text')).find((t) => /^\d/.test(t.textContent || '')) : null;
+                    return { host: !!host, hostHeight: host ? host.getBoundingClientRect().height : -1, text: text.length, narrow: text.length ? text[0].getBoundingClientRect().width : 0, full: sizer.getBoundingClientRect().width, tick: tick ? tick.getBoundingClientRect().height : 0, width: box ? box.getBoundingClientRect().width : 0 };
+                }, reading);
+            await obs.waitFor(async () => (await layout()).text >= 1, { timeout: 5000, message: 'the column in Reading view' });
+            const a = await layout();
+            assert(a.host && a.hostHeight === 0 && a.narrow < a.full - 300, `Reading view: ${JSON.stringify(a)}`);
+            // A real drag on the left edge, 50 px further left.
+            const box = await obs.call((root) => { const r = document.querySelector(`${root} .etz-inline`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 60 }; }, reading);
+            await obs.mouse.move(box, { steps: 3 });
+            await obs.sleep(200);
+            const edge = await obs.call((root) => { const r = document.querySelector(`${root} .etz-resize-w`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, reading);
+            await obs.mouse.drag([edge, { x: edge.x - 50, y: edge.y }], { steps: 10 });
+            await obs.waitFor(async () => /displayWidth = 380/.test(await obs.readNote(note)), { timeout: 5000, message: 'the resize written into the note' });
+            const text = await obs.readNote(note);
+            assert(/^size 9\.2 x 7$/m.test(text) && /^set previewSize = \d+$/m.test(text), `the block after the drag: ${text.slice(0, 260)}`);
+            await obs.waitFor(async () => Math.round((await layout()).width) === 380, { timeout: 5000, message: 'the chart drawn again at 380 px' });
+            await obs.sleep(300);
+            const b = await layout();
+            assert(Math.abs(b.tick - a.tick) < 0.6, `the numbers changed size: ${a.tick} -> ${b.tick}`);
+            // Live Preview: the chart in the editor's layer, the lines beside it narrower.
+            await obs.openNote(note, { mode: 'live', cursor: 'end' });
+            const live = () =>
+                obs.call(() => {
+                    const ed = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-editor');
+                    return { layer: ed.querySelectorAll('.etz-col-overlay .etz-inline-box > svg').length, lines: ed.querySelectorAll('.cm-line.etz-col-line').length };
+                });
+            await obs.waitFor(async () => { const l = await live(); return l.layer === 1 && l.lines >= 3; }, { timeout: 5000, message: 'the column in Live Preview' });
+            // The + under the chart adds a row; typing and Escape write it.
+            const chart = await obs.call(() => { const r = document.querySelector('.workspace-leaf.mod-active .etz-col-overlay .etz-inline').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 20 }; });
+            await obs.mouse.move(chart, { steps: 3 });
+            await obs.sleep(200);
+            const plus = await obs.call(() => { const r = document.querySelector('.workspace-leaf.mod-active .etz-col-overlay .etz-rows-add').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+            await obs.mouse.move({ x: plus.x, y: plus.y - 10 }, { steps: 2 });
+            await obs.mouse.click(plus);
+            await obs.waitFor(() => obs.call(() => document.activeElement && document.activeElement.tagName === 'TEXTAREA'), { timeout: 3000, message: 'the new row open for writing' });
+            await obs.type('A row with $x^2$.');
+            await obs.key('Escape');
+            await obs.waitFor(async () => (await obs.readNote(note)).includes('text below:\nA row with $x^2$.\n```'), { timeout: 5000, message: 'the row written into the block' });
+            return `Reading view: text ${Math.round(a.narrow)} of ${Math.round(a.full)} px; numbers ${a.tick.toFixed(1)} -> ${b.tick.toFixed(1)} px`;
+        });
+
         await check('dark theme: the editor opens and draws', async () => {
             await obs.setTheme('dark');
             await obs.openEditor({ chart: lp.data });

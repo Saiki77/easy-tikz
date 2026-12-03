@@ -107,6 +107,11 @@ export const plugin: Messages<typeof en> = {
     'plugin.settings.imageBackground.white': '白',
     'plugin.settings.svgFiles.name': 'グラフを SVG ファイルにする',
     'plugin.settings.svgFiles.desc': 'すべてのグラフを添付ファイルのフォルダにも SVG ファイルとして保存します（Week 3 · chart 1.svg）。背景は白で、ノートが変わると更新されます。Obsidian Publish、GitHub などプラグインが動かない場所でも表示できます：![[Week 3 · chart 1.svg]] で埋め込みます。',
+    // 6.3
+    'plugin.settings.inNotes.heading': 'ノートのグラフ',
+    'plugin.settings.textBeside.name': '幅の狭いグラフの横に本文',
+    'plugin.settings.textBeside.desc':
+        '左か右に揃えて横に余白のあるグラフは、その後の本文を横に段として並べます。段はグラフとその下の行の高さまで、またはドラッグした終わりの線まで続きます。区切り線（---）や次のグラフでも終わります。',
     'plugin.settings.liveChart.name': '編集中はブロックの下にグラフを表示',
     'plugin.settings.liveChart.desc':
         'デフォルトではオンです。ライブプレビューで編集中のブロックのすぐ下にグラフを表示し、入力に合わせてグラフが変わります。オフにすると、カーソルがブロックから離れたときにグラフを表示します。',
@@ -202,10 +207,27 @@ export const plugin: Messages<typeof en> = {
     'plugin.chart.alignLeft': '左揃え',
     'plugin.chart.alignCenter': '中央揃え',
     'plugin.chart.alignRight': '右揃え',
-    'plugin.chart.width': 'グラフの幅',
+    // 6.3
+    'plugin.chart.resize.corner': 'グラフの大きさ（角）。矢印キー: 10 px。ダブルクリック: 元の幅。',
+    'plugin.chart.resize.right': 'グラフの幅（右端）。矢印キー: 10 px。ダブルクリック: 元の幅。',
+    'plugin.chart.resize.left': 'グラフの幅（左端）。矢印キー: 10 px。ダブルクリック: 元の幅。',
+    'plugin.chart.resize.bottom': 'グラフの高さ（下端）。矢印キー: 10 px。',
+    'plugin.chart.resize.half': 'ノートの半分',
+    'plugin.chart.resize.readout': '{size} cm · {percent} % · {place}',
+    'plugin.chart.resize.beside': '横に本文',
+    'plugin.chart.resize.alone': '単独',
+    'plugin.chart.resize.tooWide': '幅が広すぎて単独',
+    'plugin.columns.ends': '段の終わり',
+    'plugin.columns.endsHint': '上下にドラッグして段の終わりを選びます。矢印キー: 1 ブロック。',
+    'plugin.columns.close': 'この段を終える',
+    'plugin.columns.addLeft': '左に段を追加',
+    'plugin.columns.addRight': '右に段を追加',
+    'plugin.rows.add': '下に行を追加',
+    'plugin.rows.field': '行のテキスト（Markdown）',
+    'plugin.rows.placeholder': 'ここに書きます（Markdown、$数式$ も使えます）',
     'plugin.display.notFound':
-        'Easy Graphs Charts and TikZ はノートの中にこのグラフを見つけられなかったため、幅と配置を保存しませんでした（コールアウトの中にある、~~~ で囲まれている、または編集された可能性があります）。',
-    'plugin.display.saveFailed': 'グラフの幅や配置を保存できませんでした：{error}',
+        'Easy Graphs Charts and TikZ はノートの中にこのグラフを見つけられなかったため、変更（大きさ、配置、段、行）を保存しませんでした（コールアウトの中にある、~~~ で囲まれている、または編集された可能性があります）。',
+    'plugin.display.saveFailed': 'ノートのグラフへの変更を保存できませんでした：{error}',
 
     // 既定の値に戻った軸の範囲
     'plugin.range.notFinite': '有限の数ではありません',

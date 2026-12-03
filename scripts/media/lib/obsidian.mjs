@@ -520,6 +520,8 @@ function pageHooks(modalFields) {
         const root = M.noteEl();
         if (root) {
             for (const block of root.querySelectorAll('.block-language-easy-tikz')) {
+                // 6.3: a column chart in Live Preview is drawn in the editor's layer, outside its block.
+                if (block.classList.contains('etz-col-on')) continue;
                 if (!block.querySelector('.etz-inline svg, .etz-inline canvas, .tikz-block-error')) return false;
             }
         }
@@ -1402,7 +1404,7 @@ export async function launch(options = {}) {
             if (!el) return null;
             el.scrollIntoView({ block: 'center' });
             const r = el.getBoundingClientRect();
-            // Above the middle: clear of the width slider along the bottom edge.
+            // Above the middle: clear of the resize handle on the bottom edge.
             return { x: r.left + r.width / 2, y: r.top + r.height * 0.4 };
         }, index);
         if (!box) throw new Error(`editChartInNote: the active note has no rendered chart ${index}`);

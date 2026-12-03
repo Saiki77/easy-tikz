@@ -22,7 +22,7 @@
     box-shadow: 0 1px 4px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
 }
 
-/* Hover overlays: align buttons (left) + size slider (bottom). Hidden
+/* Hover overlays: align buttons (left; 6.3: the resize handles are in src/ui/columns.css). Hidden
    until the user hovers (or focuses) the chart so the static reading
    experience stays clean; the show-on-hover rule and the alignment of the
    whole chart live in src/ui/inline.css (.etz-inline-stage, .etz-inline). */
@@ -41,19 +41,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-}
-
-.tikz-rendered-size {
-    bottom: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(70%, 320px);
-    display: flex;
-    align-items: center;
-    padding: 6px 10px;
-    background: color-mix(in srgb, var(--background-primary) 92%, transparent);
-    border-radius: 999px;
-    box-shadow: 0 1px 4px color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
 }
 
 .tikz-rendered-btn {
@@ -80,13 +67,6 @@
 .tikz-rendered-btn svg {
     width: 16px;
     height: 16px;
-}
-
-.tikz-rendered-slider {
-    flex: 1;
-    width: 100%;
-    cursor: ew-resize;
-    accent-color: var(--interactive-accent);
 }
 
 .tikz-block-error {

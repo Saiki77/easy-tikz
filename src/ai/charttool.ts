@@ -28,7 +28,7 @@ export { canonical, clone, minimize };
 
 const TOOL_TYPES: ToolType[] = ['region', 'curve', 'points', 'segment', 'plane3D', 'data', 'dataPlot', 'distribution', 'probability', 'riemann', 'slopeField', 'solution', 'vectorField', 'restPoints', 'trajectory', 'value', 'vector', 'listPoints', 'planeGrid', 'basisVectors', 'transform', 'eigenvectors', 'unitSquare', 'span', 'orbit', 'cobweb', 'bifurcation', 'newton', 'colourPlane', 'fourierCircles', 'axisSet', 'chord', 'geogebra', 'python']; // 6.0 C: vectorField, restPoints, trajectory; A: value, vector, listPoints; D: planeGrid to span; E: orbit to fourierCircles; B: axisSet, chord; G: geogebra; P: python
 /** Keys a block may carry that the editor's defaults do not list: how the chart sits in the note. */
-const DISPLAY_KEYS = ['displayWidth', 'displayAlign'];
+const DISPLAY_KEYS = ['displayWidth', 'displayAlign', 'textBelow']; // 6.3: textBelow, the rows under the chart
 
 // ------------------------------------------------------------------ input
 
