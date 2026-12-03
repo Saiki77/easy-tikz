@@ -186,6 +186,13 @@ const whatsNewState = () =>
             frame,
             value: input ? Number(input.value) : null,
             playing: play ? play.getAttribute('aria-pressed') === 'true' : null,
+            // 6.3: a picture of the plugin (a data: URL inside main.js), and a live chart (the 3D surface).
+            picture: slide && slide.querySelector('img.etz-whatsnew-picture') ? (() => {
+                const img = slide.querySelector('img.etz-whatsnew-picture');
+                return { width: img.naturalWidth, height: img.naturalHeight, src: img.getAttribute('src').slice(0, 23), alt: img.getAttribute('alt') || '' };
+            })() : null,
+            chart: !!(slide && slide.querySelector('.etz-whatsnew-chart svg, .etz-whatsnew-chart canvas')),
+            tryIt: !!(slide && slide.querySelector('.etz-whatsnew-try')),
             // The film: its poster (a data: URL, nothing loaded) and, after Play, YouTube's player.
             poster: slide && slide.querySelector('img.etz-whatsnew-poster-img') ? slide.querySelector('img.etz-whatsnew-poster-img').getAttribute('src').slice(0, 23) : null,
             players: Array.from(document.querySelectorAll('iframe')).map((f) => f.getAttribute('src')),
@@ -2139,7 +2146,7 @@ if (started) {
         // so each case writes data.json as that user would have it and reloads the plugin.
         const version = WHATS_NEW ? WHATS_NEW.WHATS_NEW_VERSION : null;
         const template = { name: 'Smoke parabola', is3D: false, expression: 'x^2', domain: '-2:2' };
-        await check('what\'s new: data like a 3.x user\'s shows the popup once, with its title', async () => {
+        await check('what\'s new: data like a 3.x user\'s shows the popup once, with its title and all its slides', async () => {
             await obs.openNote('Start');
             // data.json as 3.19.x wrote it after a settings change: no record of the popup.
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], invertDrag3D: false, maxSamples3D: 100, renderTikzBlocks: false, dragSensitivity2D: 1 }, null, 2));
@@ -2148,12 +2155,14 @@ if (started) {
             const state = await whatsNewState();
             assert(state.count === 1, `${state.count} popups are open`);
             assert(state.title === WHATS_NEW.WHATS_NEW_TITLE, `the title is "${state.title}"`);
-            // A slideshow: one dot per slide, the first one shown, and the film in the header.
-            assert(state.slides === 7 && state.slides === WHATS_NEW.WHATS_NEW_SLIDES.length && state.current === 0 && state.counter === '1 / 7', `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
-            assert(state.slideTitle === 'Fields that flow', `the first slide is "${state.slideTitle}"`);
+            // A slideshow of every slide (no record of a popup seen): one dot per slide, the newest first, and the film in the header.
+            const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
+            assert(state.slides === 12 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
+            assert(state.slideTitle === 'Text beside your charts', `the first slide is "${state.slideTitle}"`);
             assert(/^Watch the film\s*2:21$/.test(state.film), `the header's film button says "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank (an icon id Obsidian does not know)`);
-            // The pendulum's field: its particles move on the live canvas.
+            // The pendulum's field (a slide of 6.0): its particles move on the live canvas.
+            await whatsNewSlide(WHATS_NEW.WHATS_NEW_SLIDES.findIndex((x) => x.id === 'flow'));
             await obs.waitFor(async () => (await whatsNewState()).frame !== null, { timeout: 5000, message: 'the particles to be drawn' });
             const before = (await whatsNewState()).frame;
             await obs.sleep(400);
@@ -2220,6 +2229,75 @@ if (started) {
             const state = await whatsNewState();
             assert(state.count === 0, 'the popup opened a second time');
         });
+        /** A picture of what the slide on screen draws (an SVG or a canvas), to tell whether it moves. */
+        const stageFrame = () =>
+            obs.call(() => {
+                const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
+                const box = slide && slide.querySelector('.etz-whatsnew-chart');
+                if (!box) return null;
+                const canvas = box.querySelector('canvas');
+                let text = '';
+                try {
+                    text = canvas ? canvas.toDataURL() : (box.querySelector('svg') || { outerHTML: '' }).outerHTML;
+                } catch {
+                    text = '';
+                }
+                let h = 0;
+                for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+                return `${text.length}:${h}`;
+            });
+        // 6.3: an update shows only the slides newer than the popup the user saw last.
+        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the five slides of 6.3, newest first, titled What\'s new in 6.3, without the film; each picture loads and the surface turns', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.0.0' }, null, 2));
+            await reloadPlugin();
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
+            const news = WHATS_NEW.slidesFor('6.0.0');
+            let state = await whatsNewState();
+            assert(news.length === 5 && state.slides === 5 && state.current === 0 && state.counter === '1 / 5', `${state.slides} slides, "${state.counter}"`);
+            assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
+            assert(state.film === '', `the header has the film: "${state.film}"`);
+            assert(state.blankIcons === 0, `${state.blankIcons} icons are blank`);
+            const seen = [];
+            for (let i = 0; i < news.length; i++) {
+                state = await whatsNewSlide(i);
+                assert(state.slideTitle === news[i].title, `slide ${i + 1} is "${state.slideTitle}", expected "${news[i].title}"`);
+                if (news[i].picture) {
+                    await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: `the picture of ${news[i].id} to load` });
+                    const pic = (await whatsNewState()).picture;
+                    assert(pic.width === 1280 && pic.height === 720 && pic.src === 'data:image/webp;base64,', `${news[i].id}: ${JSON.stringify(pic)}`);
+                    assert(pic.alt.length > 30, `${news[i].id}: alt text "${pic.alt}"`);
+                    seen.push(news[i].id);
+                } else {
+                    assert(state.chart, `${news[i].id}: no live chart`);
+                    const a = await stageFrame();
+                    await obs.sleep(500);
+                    const b = await stageFrame();
+                    assert(a && b && a !== b, `${news[i].id}: the surface does not turn`);
+                    seen.push(`${news[i].id} (turns)`);
+                }
+                // Try it opens the editor where the slide has a chart: the labels slide and the surface.
+                assert(state.tryIt === !!news[i].chart, `${news[i].id}: Try it ${state.tryIt}`);
+            }
+            await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
+            const data = readData();
+            assert(data.userTemplates.length === 1 && data.userTemplates[0].name === template.name, `the user's data changed: ${JSON.stringify(data)}`);
+            await clickWhatsNewButton('Close');
+            await reloadPlugin();
+            assert((await whatsNewState()).count === 0, 'the popup opened a second time');
+            return seen.join(', ');
+        });
+        await check('what\'s new: an update from 5.x (the popup of 5.0 seen) shows all slides, titled with the name', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, whatsNewSeen: '5.0.0' }, null, 2));
+            await reloadPlugin();
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
+            const state = await whatsNewState();
+            const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
+            assert(state.slides === all && state.counter === `1 / ${all}`, `${state.slides} slides, "${state.counter}"`);
+            assert(state.title === WHATS_NEW.WHATS_NEW_TITLE && /^Watch the film/.test(state.film), `title "${state.title}", film "${state.film}"`);
+            await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
+            await clickWhatsNewButton('Close');
+            return `${state.slides} slides`;
+        });
         // No data.json: 3.x saved one only after a settings change, so most 3.x users have none. Charts in the vault tell.
         await check('what\'s new: no data.json but a chart in a note (a 3.x user who never changed a setting) shows it once', async () => {
             await obs.writeNote('Made with 3.x', 'A chart from before version 4:\n\n```easy-tikz\n' + JSON.stringify(lp.data, null, 2) + '\n```\n');
@@ -2268,10 +2346,12 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened with the setting off');
             assert(fs.readFileSync(dataFile(), 'utf8') === off, 'data.json was written while the plugin loaded');
         });
-        await check('what\'s new: the command opens it, and Try it opens the editor on the slide\'s chart', async () => {
+        await check('what\'s new: the command opens it with all slides, and Try it opens the editor on the slide\'s chart', async () => {
             const ok = await obs.call((id) => app.commands.executeCommandById(`${id}:show-whats-new`), PLUGIN_ID);
             assert(ok !== false, 'the command easy-tikz:show-whats-new does not exist');
             await obs.waitFor(async () => (await whatsNewState()).count === 1, { timeout: 5000, message: 'the popup to open from the command' });
+            const opened = await whatsNewState();
+            assert(opened.slides === WHATS_NEW.WHATS_NEW_SLIDES.length && opened.title === WHATS_NEW.WHATS_NEW_TITLE, `the command shows ${opened.slides} slides, title "${opened.title}"`);
             await whatsNewSlide(WHATS_NEW.WHATS_NEW_SLIDES.findIndex((x) => x.id === 'fractal'));
             await clickWhatsNewButton('Try it');
             await obs.waitFor(() => obs.call(() => {
@@ -2417,6 +2497,8 @@ if (started) {
             const tryFromHelp = async (answer) => {
                 await obs.mouse.click('.modal.tikz-modal .etz-help-news-link');
                 await obs.waitFor(async () => (await whatsNewState()).count === 1, { timeout: 5000, message: 'the popup to open from the Help tab' });
+                // The pendulum's field (the first slide of 6.0): the slides of 6.3 come first, and the pictures of notes have no Try it.
+                await whatsNewSlide(WHATS_NEW.WHATS_NEW_SLIDES.findIndex((x) => x.id === 'flow'));
                 await clickWhatsNewButton('Try it');
                 await answerReplace(answer);
                 await obs.waitForRender();
@@ -2429,7 +2511,7 @@ if (started) {
             // Replace: the example is in, on the Build tab.
             [state, chart] = await tryFromHelp('Replace');
             assert(state.tab === 'build', `after Replace the editor shows the ${state.tab} tab`);
-            // The first slide's chart: the pendulum's field with its particles, and its rest points.
+            // The flow slide's chart: the pendulum's field with its particles, and its rest points.
             const types = chart.tools.map((t) => t.type).join(', ');
             assert(chart.functions.length === 0 && types === 'vectorField, restPoints' && chart.tools[0].particles === true, `the example did not load into this editor: ${types}`);
             const editors = await obs.call(() => document.querySelectorAll('.modal.tikz-modal').length);

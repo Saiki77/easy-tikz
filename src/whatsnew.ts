@@ -27,8 +27,8 @@ import { NO_WORDS } from './text/words';
 import type { Parameter } from './types';
 import { MessageKey, t } from './i18n';
 
-/** Version of the popup's content. Raise it when the popup says something new. */
-export const WHATS_NEW_VERSION = '6.0.0';
+/** Version of the popup's content. Raise it when the popup says something new (and give the new slides this `since`). */
+export const WHATS_NEW_VERSION = '6.3.0';
 
 /**
  * Compare two version strings numerically, part by part ('4.10.0' > '4.9.1',
@@ -66,6 +66,13 @@ export function whatsNewSeen(stored: unknown, version: string = WHATS_NEW_VERSIO
     if (!isRecord(stored)) return false;
     const seen = stored.whatsNewSeen;
     return typeof seen === 'string' && seen.trim() !== '' && compareVersions(seen, version) >= 0;
+}
+
+/** The version of the popup the stored data says was seen last, if it says one (an update from 6.0 to 6.3: '6.0.0'). */
+export function seenVersion(stored: unknown): string | undefined {
+    if (!isRecord(stored)) return undefined;
+    const seen = stored.whatsNewSeen;
+    return typeof seen === 'string' && seen.trim() !== '' ? seen.trim() : undefined;
 }
 
 /**
@@ -219,22 +226,78 @@ export const WHATS_NEW_FILM = {
 /** The changelog on GitHub (the film slide's button "Changelog" opens it in the browser). */
 export const WHATS_NEW_CHANGELOG = 'https://github.com/Saiki77/easy-tikz/blob/main/CHANGELOG.md';
 
-/** What a slide of the popup shows (src/ui/whatsNewModal.ts draws each). */
-export type WhatsNewSlideId = 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
+/**
+ * 6.3, extrema of surfaces: the monkey-saddle-like surface of the reference
+ * with its two saddle points, its minimum and its maximum, each labelled
+ * with its point, while the chart turns. The box is lower than a cube, so
+ * the turning chart fills more of a 16:9 stage.
+ */
+export const WHATS_NEW_EXTREMA_CHART = [
+    '3d',
+    'turning',
+    'show x from -2 to 2, y from -2 to 2 and z from -4.5 to 4.5',
+    'size 16 x 9',
+    'set rotationX = 50',
+    'box 1 x 1 x 0.6',
+    'plot $f(x, y) = x^3 - 3x - y^3 + 3y$ in viridis, opacity 1, mesh 0, with its extrema and their values',
+].join('\n');
 
-/** One slide of the popup: a feature of 6.0, its live chart filling a 16:9 stage, then a label, a title and one line. */
+/**
+ * 6.3, move labels and numbers to sliders: the chart of the picture, which
+ * Try it opens in the editor, where its labels can be dragged and the ...
+ * menu of its card makes sliders of its numbers.
+ */
+export const WHATS_NEW_LABELS_CHART = [
+    'show x from 0 to 8.6 and y from 0 to 3',
+    'size 12 x 7.5',
+    'title "Path of a throw"',
+    'xlabel Distance $x$ in m',
+    'ylabel Height $h$ in m',
+    'plot $h(x) = 1.2x - 0.15x^2$ in teal, thick, from x = 0 to 8, with its extrema',
+].join('\n');
+
+/** What a slide of the popup shows (src/ui/whatsNewModal.ts draws each). */
+export type WhatsNewSlideId = 'columns' | 'resize' | 'noteDrag' | 'labels' | 'extrema' | 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
+
+/**
+ * One slide of the popup: a feature, shown on a 16:9 stage (its live chart,
+ * a picture of the plugin or the film), then a label, a title and one line.
+ */
 export interface WhatsNewSlide {
     id: WhatsNewSlideId;
+    /** The release that brought the feature: an update shows the slides newer than the popup the reader saw (slidesFor). */
+    since: string;
     /** The small accent line over the title: what moves, or what to do. Empty on the film slide. In the reader's language. */
     readonly label: string;
     /** In the reader's language. */
     readonly title: string;
     /** One line in the reader's language. */
     readonly text: string;
-    /** Its live chart, as chart text in the built-in words; none on the film slide. */
+    /** Its live chart, as chart text in the built-in words. */
     chart?: string;
     /** Slider rows under its live chart (default 1). */
     sliders?: number;
+    /**
+     * A picture of the plugin in a note or the editor (a file in src/ui/assets,
+     * 16:9 WebP, bundled into main.js) for features a live chart cannot show.
+     * The slide's chart, if it has one, is then only what Try it opens.
+     */
+    picture?: string;
+    /** What the picture shows, for screen readers. In the reader's language. */
+    readonly alt: string;
+}
+
+interface SlideSpec {
+    id: WhatsNewSlideId;
+    since: string;
+    /** The keys of its words: label (none on the film slide), title, text, and the picture's alt text. */
+    label?: MessageKey;
+    title: MessageKey;
+    text: MessageKey;
+    alt?: MessageKey;
+    chart?: string;
+    sliders?: number;
+    picture?: string;
 }
 
 /**
@@ -242,9 +305,11 @@ export interface WhatsNewSlide {
  * shown: the language is set after this module loads, and the tests read
  * them in English.
  */
-function slide(id: WhatsNewSlideId, label: MessageKey | null, title: MessageKey, text: MessageKey, chart?: string, sliders?: number): WhatsNewSlide {
+function slide(spec: SlideSpec): WhatsNewSlide {
+    const { label, title, text, alt } = spec;
     const out: WhatsNewSlide = {
-        id,
+        id: spec.id,
+        since: spec.since,
         get label() {
             return label ? t(label) : '';
         },
@@ -254,30 +319,87 @@ function slide(id: WhatsNewSlideId, label: MessageKey | null, title: MessageKey,
         get text() {
             return t(text);
         },
+        get alt() {
+            return alt ? t(alt) : '';
+        },
     };
-    if (chart) out.chart = chart;
-    if (sliders) out.sliders = sliders;
+    if (spec.chart) out.chart = spec.chart;
+    if (spec.sliders) out.sliders = spec.sliders;
+    if (spec.picture) out.picture = spec.picture;
     return out;
 }
 
+/** A slide whose keys all start with panels.whatsNew.<id>. */
+function keys(id: WhatsNewSlideId, withLabel = true, withAlt = false): Pick<SlideSpec, 'label' | 'title' | 'text' | 'alt'> {
+    const at = (part: string) => `panels.whatsNew.${id}.${part}` as MessageKey;
+    return { label: withLabel ? at('label') : undefined, title: at('title'), text: at('text'), alt: withAlt ? at('alt') : undefined };
+}
+
 /**
- * The slides, in order: fields that flow, chaos in 3D, machine learning,
- * steps, fractals, asking a chart, and the film. Back, Next, the dots and
+ * The slides, newest first: the five of 6.3 (charts as columns, resize like
+ * a pane, drag charts in notes, labels and sliders, extrema of surfaces),
+ * then the seven of 6.0 (fields that flow, chaos in 3D, machine learning,
+ * steps, fractals, asking a chart, and the film). Back, Next, the dots and
  * the arrow keys move between them; the header's "Watch the film" jumps to
- * the last.
+ * the film when it is shown.
  */
 export const WHATS_NEW_SLIDES: WhatsNewSlide[] = [
-    slide('flow', 'panels.whatsNew.flow.label', 'panels.whatsNew.flow.title', 'panels.whatsNew.flow.text', WHATS_NEW_FLOW_CHART),
-    slide('chaos', 'panels.whatsNew.chaos.label', 'panels.whatsNew.chaos.title', 'panels.whatsNew.chaos.text', WHATS_NEW_CHAOS_CHART),
-    slide('ml', 'panels.whatsNew.ml.label', 'panels.whatsNew.ml.title', 'panels.whatsNew.ml.text', mlChart()),
-    slide('steps', 'panels.whatsNew.steps.label', 'panels.whatsNew.steps.title', 'panels.whatsNew.steps.text', WHATS_NEW_STEPS_CHART),
-    slide('fractal', 'panels.whatsNew.fractal.label', 'panels.whatsNew.fractal.title', 'panels.whatsNew.fractal.text', WHATS_NEW_CHART_TEXT, 2),
-    slide('ask', 'panels.whatsNew.ask.label', 'panels.whatsNew.ask.title', 'panels.whatsNew.ask.text', WHATS_NEW_ASK_CHART),
-    slide('film', null, 'panels.whatsNew.film.title', 'panels.whatsNew.film.text'),
+    slide({ id: 'columns', since: '6.3.0', ...keys('columns', true, true), picture: 'whatsnew-columns.webp' }),
+    slide({ id: 'resize', since: '6.3.0', ...keys('resize', true, true), picture: 'whatsnew-resize.webp' }),
+    slide({ id: 'noteDrag', since: '6.3.0', ...keys('noteDrag', true, true), picture: 'whatsnew-note-drag.webp' }),
+    slide({ id: 'labels', since: '6.3.0', ...keys('labels', true, true), picture: 'whatsnew-labels.webp', chart: WHATS_NEW_LABELS_CHART }),
+    slide({ id: 'extrema', since: '6.3.0', ...keys('extrema'), chart: WHATS_NEW_EXTREMA_CHART }),
+    slide({ id: 'flow', since: '6.0.0', ...keys('flow'), chart: WHATS_NEW_FLOW_CHART }),
+    slide({ id: 'chaos', since: '6.0.0', ...keys('chaos'), chart: WHATS_NEW_CHAOS_CHART }),
+    slide({ id: 'ml', since: '6.0.0', ...keys('ml'), chart: mlChart() }),
+    slide({ id: 'steps', since: '6.0.0', ...keys('steps'), chart: WHATS_NEW_STEPS_CHART }),
+    slide({ id: 'fractal', since: '6.0.0', ...keys('fractal'), chart: WHATS_NEW_CHART_TEXT, sliders: 2 }),
+    slide({ id: 'ask', since: '6.0.0', ...keys('ask'), chart: WHATS_NEW_ASK_CHART }),
+    slide({ id: 'film', since: '6.0.0', ...keys('film', false) }),
 ];
 
-/** The index of the film slide (the header's button jumps there). */
+/** The index of the film slide in all slides (the header's button jumps there). */
 export const WHATS_NEW_FILM_SLIDE = WHATS_NEW_SLIDES.findIndex((x) => x.id === 'film');
+
+/**
+ * The slides to show, newest first. `seen` is the version of the popup the
+ * reader saw last (whatsNewSeen in the stored data): an update shows only
+ * the slides of releases after it. No version (a user from before the
+ * record, or the command and the Help link, which pass none) shows all.
+ */
+export function slidesFor(seen?: unknown): WhatsNewSlide[] {
+    const known = typeof seen === 'string' && seen.trim() !== '';
+    const shown = known ? WHATS_NEW_SLIDES.filter((x) => compareVersions(x.since, seen) > 0) : WHATS_NEW_SLIDES.slice();
+    // Newest first; slides of one release keep their order (sort is stable).
+    return shown.sort((a, b) => compareVersions(b.since, a.since));
+}
+
+/** '6.3.0' as the title says it: '6.3' (a patch number only when it is not 0). */
+export function shortVersion(version: string): string {
+    const parts = version.split('.');
+    while (parts.length > 2 && parts[parts.length - 1] === '0') parts.pop();
+    return parts.join('.');
+}
+
+/**
+ * The popup's title, in three parts so the version can be coloured: all
+ * slides show "Easy Graphs Charts and TikZ 6"; only the slides of one
+ * release (an update) "What's new in 6.3", in the reader's language.
+ */
+export function whatsNewHeading(shown: readonly WhatsNewSlide[]): { before: string; version: string; after: string } {
+    const releases = new Set(shown.map((x) => x.since));
+    if (shown.length === WHATS_NEW_SLIDES.length || releases.size !== 1) {
+        const words = WHATS_NEW_TITLE.split(' ');
+        const version = words.pop() || '';
+        return { before: words.join(' ') + ' ', version, after: '' };
+    }
+    const version = shortVersion(shown[0].since);
+    // The message without values keeps its {version} place: split around it.
+    const message = t('panels.whatsNew.titleIn');
+    const at = message.indexOf('{version}');
+    if (at < 0) return { before: message, version: '', after: '' };
+    return { before: message.slice(0, at), version, after: message.slice(at + '{version}'.length) };
+}
 
 /** Every icon the popup uses (its buttons, the player, and the Help tab link that opens it). */
 export const WHATS_NEW_ICONS: readonly string[] = ['play', 'pause', 'arrow-left', 'book-open', 'external-link', 'sparkles'];

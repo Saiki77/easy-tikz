@@ -1,6 +1,6 @@
 /* "What's new" popup (src/ui/whatsNewModal.ts): the name and the button
-   "Watch the film" on top, a slideshow of 6.0 (each slide a live chart in a
-   16:9 stage, then a label, a title, one line and Try it; the last slide the
+   "Watch the film" on top, a slideshow (each slide a live chart or a picture
+   in a 16:9 stage, then a label, a title, one line and Try it; one slide the
    film), and the footer with the dots, Back and Next. Theme colours only, so
    light and dark both work. The modal is as wide as the window lets the
    stage be 16:9 with the rest in view. */
@@ -252,6 +252,22 @@ p.etz-whatsnew-slide-text {
     }
 }
 
+/* -------------------------------------------------------------- pictures */
+
+/* A picture of the plugin (light theme) on white, so it also reads in a dark theme. */
+.etz-whatsnew-stage.mod-picture {
+    padding: 0;
+    background-color: #ffffff;
+}
+
+img.etz-whatsnew-picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+}
+
 /* ------------------------------------------------------------------ film */
 
 /* The poster fills the stage; YouTube's player takes its place after Play. */
@@ -364,7 +380,7 @@ a.etz-whatsnew-youtube:hover {
 
 /* ---------------------------------------------------------------- footer */
 
-/* Outside the scrolling content, so it stays in view: one dot per slide (the current one long), n / 7, Back and Next. */
+/* Outside the scrolling content, so it stays in view: one dot per slide (the current one long), n / N, Back and Next. */
 .etz-whatsnew-actions {
     display: flex;
     flex: 0 0 auto;
