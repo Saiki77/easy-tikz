@@ -47,6 +47,8 @@ import { readRecurrence } from '../values/recurrence';
 import { GEOGEBRA_FULL_HELP, geogebraFull } from '../geogebra/text';
 // 6.0 P
 import { FULL_PY_END, fullHead as pythonFullHead, fullPythonHead, pythonFull, pythonHead, readPythonWords } from '../python/text';
+// 6.3
+import { PLACES_KEY, placeEntries, placeNumber, placesOf, readPlace } from '../places';
 
 /** 6.0 A: the lines of values in Full LaTeX need no let names: they are written in the forms that say what they are. */
 const NO_LETS: ReadonlySet<string> = new Set();
@@ -800,6 +802,28 @@ function nodeWords(cmd: Command): Mapped {
     return m;
 }
 
+/**
+ * 6.3: \place[at={(2.5, 27)}]{title}, \place[at={(2.2, 5)}]{label of P1}: a label put in place by hand, as
+ * `place the title at (2.5, 27)` (the words parser checks what it names). TikZ's \place at (2.5, 27) {title} too.
+ */
+function placeWords(cmd: Command): Mapped {
+    const m = new Mapped().put('place ', cmd.at);
+    const arg = argOf(cmd);
+    if (arg.text) m.copy(arg.text, arg.at);
+    const atOpt = valueOf(cmd.options, 'at');
+    const pos = atOpt ? inner(atOpt.value ?? '', atOpt.valueAt) : cmd.position;
+    if (pos) {
+        const p = pos.text.trim();
+        const at = pos.at + (pos.text.length - pos.text.trimStart().length);
+        m.put(' at ', atOpt ? atOpt.at : pos.at);
+        if (p.startsWith('(')) m.copy(p, at);
+        else m.put('(', at).copy(p, at).put(')', at + p.length - 1);
+    }
+    // Anything else goes along after a comma: the words parser names it.
+    for (const o of cmd.options) if (o !== atOpt) m.put(', ', o.at).copy(o.text, o.at);
+    return m;
+}
+
 function sliderWords(cmd: Command): Mapped {
     const m = new Mapped().put('slider', cmd.at);
     const arg = argOf(cmd);
@@ -1035,6 +1059,8 @@ function lineWords(line: string, no: number, problems: TextProblem[]): Mapped[] 
             return [markWords(cmd)];
         case 'node':
             return [nodeWords(cmd)];
+        case 'place': // 6.3
+            return [placeWords(cmd)];
         case 'raw':
             return [rawWords(cmd) ?? genericWords(cmd)];
         // 6.0 C: vector fields, rest points, solutions of systems
@@ -1492,6 +1518,11 @@ function objectFull(raw: string): string | null {
         case 'write':
         case 'text':
             return nodeFull(own, after, options);
+        case 'place': {
+            // 6.3: a label put in place by hand.
+            const read = own || options.length ? null : readPlace(after);
+            return read ? placeFull(read.key, read.at) : null;
+        }
         default:
             return null;
     }
@@ -1506,6 +1537,11 @@ function genericFull(raw: string): string | null {
     if (!kw) return null;
     const opts = split.options.map((o) => optionFull(o, 'other'));
     return command(kw[1], name ? `name=${name}` : '', opts, kw[2].trim() ? kw[2].trim() : null);
+}
+
+/** 6.3: one place as its Full LaTeX line: \place[at={(2.5, 27)}]{title}. */
+function placeFull(key: string, at: [number, number]): string {
+    return `\\place[at={(${placeNumber(at[0])}, ${placeNumber(at[1])})}]{${key}}`;
 }
 
 /** A formula line without a verb (4.4: f(x) = x^2, x + y <= 4) given the verb its object needs. */
@@ -1634,6 +1670,12 @@ function axisFull(fields: string[], chart: Data): string[] {
     text('axis_label_y', 'ylabel');
     text('axis_label_z', 'zlabel');
     text('variables', 'variables');
+    // 6.3: labels put in place by hand: a \place line each, after the \axis line (or \set when the lines cannot say it).
+    take(PLACES_KEY, (v) => {
+        const places = placesOf(v);
+        if (stableJson(places) !== stableJson(v)) sets.push(setFull(PLACES_KEY, v));
+        else for (const [key, at] of placeEntries(places)) sets.push(placeFull(key, at));
+    });
     for (const k of fields) if (!done.has(k) && k in chart && k !== 'v' && !(LISTS as readonly string[]).includes(k)) take(k, () => generic(k));
     return [...(opts.length ? [`\\axis[${opts.join(', ')}]`] : []), ...sets];
 }

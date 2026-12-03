@@ -177,6 +177,13 @@ export interface TextPrim {
     // 6.0 ML
     /** Part of the still frame of something that moves (a script's frame(t) text): hidden while the live canvas draws it. */
     still?: boolean;
+    // 6.3
+    /** Put in place by hand (SceneInput2D.places): centred on (x, y), anchor 'center'. Its key: `label <nth> of <source>`. */
+    placed?: boolean;
+    /** The number of this text among its item's texts (1, 2, ...): `label 2 of P1` is the second. */
+    nth?: number;
+    /** A placed text with SceneInput2D.autoSpots: where the chart would put it, its side and shift. */
+    auto?: { x: number; y: number; anchor: TextAnchor; offset?: Pt };
 }
 
 /**
@@ -338,6 +345,18 @@ export interface SceneInput2D {
     // 6.2.1
     /** The names of the axes as the chart writes them (xlabel, ylabel: x, $\lambda$, $x_1$): a set on an axis named after a variable is a set of that variable. */
     axisNames?: { x?: string; y?: string };
+    // 6.3
+    /**
+     * Labels of objects put in place by hand (src/places.ts labelPlaces), by
+     * `<source>#<k>`: text k (1, 2, ...) of the item drawn by source. Such a
+     * text is centred on its point; the label placer leaves it there and
+     * keeps the other labels off it.
+     */
+    places?: ReadonlyMap<string, Pt>;
+    /** The chart's own labels put in place by hand (src/places.ts keepOuts): the other labels keep off them. Centre in math, size in pt. */
+    keepOut?: ReadonlyArray<{ x: number; y: number; w: number; h: number }>;
+    /** Also find where the chart would put each placed text (TextPrim.auto; the editor shows it while a label is dragged). */
+    autoSpots?: boolean;
 }
 
 // 6.0 AI
@@ -2332,11 +2351,14 @@ function scene2D(input: SceneInput2D): Scene2D {
         for (const b of moved?.braces.get(k) ?? out.braces) item.braces.push({ from: b.from, to: b.to, color: b.color, label: formatter({ template: 'label' }) }); // 6.0 D
         const rank = labelRank(node);
         const value = valueLabelled(node); // 6.1
+        let shown = 0; // 6.3: the number of the text among the item's texts
         for (const [index, spec] of (moved?.texts.get(k) ?? out.texts).entries()) {
             const text = formatter(spec);
             if (!text.trim()) continue;
             if (!moving) moving = movingNodes(nodes, math);
+            shown++;
             jobs.push({
+                nth: shown,
                 key: `${node.id}#${index}`,
                 item,
                 spec,
@@ -2366,7 +2388,24 @@ function scene2D(input: SceneInput2D): Scene2D {
     // The curves of the functions are obstacles too; sampled only when there is a label to place.
     const curves = jobs.length ? functionCurves(math, params, view, input.cache ? state : null) : [];
     const before = input.cache && input.keepLabels ? state.labels : null;
-    layoutTexts(jobs, items, curves, view, axisStyle, validMetrics(input.labelMetrics), before);
+    // 6.3: texts put in place by hand stand centred on their point; with autoSpots, first where the chart would put them.
+    let autos: Map<TextJob, TextJob> | null = null;
+    if (input.places && input.places.size) {
+        const placed = jobs.filter((job) => input.places?.has(`${job.item.source}#${job.nth}`));
+        if (placed.length && input.autoSpots) {
+            const copies = jobs.map((job) => ({ ...job }));
+            layoutTexts(copies, items, curves, view, axisStyle, validMetrics(input.labelMetrics), before, input.keepOut);
+            autos = new Map(jobs.map((job, i) => [job, copies[i]]));
+        }
+        for (const job of placed) {
+            const p = input.places.get(`${job.item.source}#${job.nth}`) as Pt;
+            job.placed = true;
+            job.x = p.x;
+            job.y = p.y;
+            job.anchor = 'center';
+        }
+    }
+    layoutTexts(jobs, items, curves, view, axisStyle, validMetrics(input.labelMetrics), before, input.keepOut);
     if (input.cache) {
         // Every frame remembers its spots: the first frame of a gesture starts from the settled picture.
         const spots = new Map<string, LabelSpot>();
@@ -2392,6 +2431,14 @@ function scene2D(input: SceneInput2D): Scene2D {
         if (spec.weight) prim.weight = spec.weight;
         if (job.offset) prim.offset = job.offset;
         if (job.value && !spec.region) prim.value = true; // 6.1
+        // 6.3
+        if (job.nth) prim.nth = job.nth;
+        if (job.placed) {
+            prim.placed = true;
+            delete prim.offset;
+            const auto = autos?.get(job);
+            if (auto) prim.auto = auto.offset ? { x: auto.x, y: auto.y, anchor: auto.anchor, offset: auto.offset } : { x: auto.x, y: auto.y, anchor: auto.anchor };
+        }
         job.item.texts.push(prim);
     }
     // 6.0 D
@@ -2644,6 +2691,11 @@ interface TextJob {
     value?: boolean;
     /** The clean look draws it in a pill: the placer keeps room for the pill around the text. */
     pill?: boolean;
+    // 6.3
+    /** Put in place by hand: centred on (x, y), never moved by the placer (SceneInput2D.places). */
+    placed?: boolean;
+    /** Its number among the texts of its item (1, 2, ...). */
+    nth?: number;
 }
 
 /** Axis-aligned box in plot pt (origin bottom-left, y up). */
@@ -3143,6 +3195,14 @@ class LabelLayout {
     }
 
     /** Add a label box as an obstacle; returns its id. */
+    /** 6.3: room a label of the chart itself takes (its centre in math, its size in pt): no label goes there. */
+    keepOut(b: { x: number; y: number; w: number; h: number }): void {
+        const X = this.X(b.x);
+        const Y = this.Y(b.y);
+        if (!finite(X) || !finite(Y) || !(b.w > 0) || !(b.h > 0)) return;
+        this.place({ x0: X - b.w / 2, y0: Y - b.h / 2, x1: X + b.w / 2, y1: Y + b.h / 2 });
+    }
+
     place(b: Box): number {
         const id = this.boxes.length;
         this.boxIndex.add(id, b.x0, b.y0, b.x1, b.y1);
@@ -3658,17 +3718,21 @@ function layoutTexts(
     view: View,
     axisStyle: AxisStyle,
     metrics: LabelMetrics,
-    before: Map<string, LabelSpot> | null
+    before: Map<string, LabelSpot> | null,
+    keepOut?: ReadonlyArray<{ x: number; y: number; w: number; h: number }>
 ): void {
     if (!jobs.length) return;
     const layout = new LabelLayout(view, metrics, axisStyle, items, curves);
+    // 6.3: the chart's own labels put in place by hand, then the texts put in place: the others keep off them.
+    for (const b of keepOut ?? []) layout.keepOut(b);
     for (const job of jobs) layout.measure(job);
+    for (const job of jobs) if (job.placed) layout.put(job, false);
     for (const job of jobs) {
-        if (!job.spec.anchor || job.spec.region) continue;
+        if (job.placed || !job.spec.anchor || job.spec.region) continue;
         layout.put(job, false);
     }
     for (const job of jobs) {
-        if (!job.spec.region) continue;
+        if (job.placed || !job.spec.region) continue;
         if (job.region) {
             const p = layout.regionSpot(job, job.region);
             job.x = p.x;
@@ -3676,7 +3740,7 @@ function layoutTexts(
         }
         layout.put(job, false);
     }
-    const free = jobs.filter((j) => !j.spec.anchor).sort((a, b) => Number(a.moving) - Number(b.moving) || a.rank - b.rank || a.order - b.order);
+    const free = jobs.filter((j) => !j.placed && !j.spec.anchor).sort((a, b) => Number(a.moving) - Number(b.moving) || a.rank - b.rank || a.order - b.order);
     if (free.length > SCORED_MAX) {
         for (const job of free) {
             // The first eight SPOTS are the sides of ANCHOR_DIRS.

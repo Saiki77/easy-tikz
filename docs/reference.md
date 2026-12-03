@@ -403,9 +403,30 @@ In the editor's 2D preview, drag a line, curve, point or text label, and Easy Gr
 - **You can grab** functions y = f(x), region edges and constraint lines, curve tool lines, circles and level curves, listed points, segments and their ends, and text labels. Computed points (optimum, corners, intersections, integer points) stay computed: drag the lines that define them. A press on one goes through to the line under it.
 - **Snapping:** moved shapes snap to markers and the origin, lines snap through nearby markers, points, segment ends, labels and the vertex of a graph snap to the major grid, and turns click into simple slopes.
 - **Undo:** Esc cancels a running drag. Each finished drag is one step in the Undo bar and under Cmd/Ctrl+Z (redo: Cmd/Ctrl+Shift+Z), in one history with deletes and slider changes. After a drag that changed one typed number, **Make slider** turns that number into a slider.
-- **Switch:** the pointer button **Edit shapes by dragging** in the preview's action pill turns it off, and the preview then pans wherever you drag (text labels still move). Not draggable yet: parametric and polar curves, the inside of a region, 3D charts and charts in notes.
+- **Switch:** the pointer button **Edit shapes by dragging** in the preview's action pill turns it off, and the preview then pans wherever you drag (text labels still move, and so do labels moved into place, see [Move labels](#move-labels-63)). Not draggable yet: parametric and polar curves, the inside of a region, 3D charts and charts in notes.
 
 Guide: [Drag shapes to edit them](guides/drag-to-edit.md). Every key and mouse gesture is in [Keyboard, mouse and troubleshooting](guides/shortcuts.md).
+
+### Move labels (6.3)
+
+In the editor's 2D preview, the title, the x and y axis names, the legend and the labels of objects (`labelled` on points, curves, regions, segments and the other tools, and the labels of a function's extrema) can be dragged with the mouse or a pen. Rest the pointer on one and a dashed ring shows around it; while you drag, a faint box shows where the chart would put it. Letting go is one edit (Undo bar, Cmd/Ctrl+Z), Esc cancels the drag, and a double click on a moved label gives it back to the chart. The chart keeps one line per moved label, with the label's centre in the chart's own numbers:
+
+```easy-tikz
+place the title at (2.5, 27)
+place the x axis name at (4.6, 1.2)
+place the y axis name at (0.3, 26)
+place the legend at (3.5, 22)
+place the label of P1 at (2.2, 5)
+place label 2 of P1 at (4, 1.5)
+```
+
+- **Which label:** `the label of P1` is the first label an object draws, `label 2 of P1` the second (a points tool labelled `"A; B"` has two, a function with its extrema one per extremum, left to right). The object is named as on its card (`P1`, `R1`, `f`). `the` and the hyphen are optional (`place title at`, `the x-axis name`); the numbers are plain numbers.
+- **Where the lines go:** after the objects. The editor adds a line when you drag a label, changes it when you drag the label again and removes it on a double click; the lines of the other labels and objects stay as you wrote them. A renamed object takes its lines along; when you delete an object, its lines go when the chart is saved. A line that names no function or shape of the chart is a problem with its line and column.
+- **The picture:** a moved label is drawn centred on its point (the y axis name keeps its turn), and the other labels keep off it. A point outside the view (the view moved later) brings the label to the edge of the chart, not out of the picture. The room around the plot stays as it was, so a label you let go stays exactly there.
+- **JSON and Full LaTeX:** the chart field `places` holds them by the words after `place`: `"places": { "title": [2.5, 27], "label of P1": [2.2, 5], "label 2 of P1": [4, 1.5] }`. In Full LaTeX each is `\place[at={(2.5, 27)}]{title}`, `\place[at={(2.2, 5)}]{label of P1}` (TikZ's `\place at (2.5, 27) {title}` reads too). Chart words: `place` can have a word of your own.
+- **Export:** the LaTeX export puts each one at the same point (`axis cs`): `title style={at={(axis cs:2.5,27)}, anchor=center}` (with `every axis title shift=0pt`), `xlabel style`, `ylabel style`, `legend style={..., at={(axis cs:3.5,22)}, anchor=center}`, and the node of an object's label with `anchor=center`, so the PDF matches the preview.
+
+Axis names and the title always stay inside the chart (6.3): a long y axis name over an axis at the left edge of the plot (`show x from 0 to 5` with `ylabel Distance $s$ in m`) moves right until it fits, in Classic and the clean look; the export moves it the same way (`xshift`), and an x axis name past the right edge moves left.
 
 ## Optimisation diagrams
 

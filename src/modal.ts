@@ -82,6 +82,8 @@ import {
 import { EditHistory, HistoryEntry, PatchIO, patchEntry } from './drag/history';
 import { makeSliderEdit } from './drag/numbers';
 import { DragHintHandle, DragLayerHandle, createDragHint, createDragLayer } from './ui/dragLayer';
+import { PlaceDrag } from './ui/placeDrag'; // 6.3
+import { PLACES_KEY, Place, placesOf, prunePlaces, readKey, renamePlaces } from './places'; // 6.3
 import { BuildPanelHandle, createBuildPanel } from './ui/buildPanel';
 import { HelpPanelHandle, createHelpPanel } from './ui/helpPanel';
 import { AiPanelHandle, createAiPanel } from './ui/aiPanel';
@@ -352,6 +354,30 @@ function labelSubject(label: string): string {
     return at > 0 ? label.slice(at + 1) : label;
 }
 
+/** 6.3: a label put in place, named for the undo bar: the title, the label of P1, label 2 of P1 (in the reader's language). */
+function placeName(key: string): string {
+    const target = readKey(key);
+    if (!target) return key;
+    if (target.kind === 'label') return target.k > 1 ? t('editor.place.labelN', { n: target.k, name: target.name }) : t('editor.place.label', { name: target.name });
+    const keys: Record<string, MessageKey> = { title: 'editor.place.title', 'x axis name': 'editor.place.xName', 'y axis name': 'editor.place.yName', legend: 'editor.place.legend' };
+    return t(keys[target.kind]);
+}
+
+/** 6.3: the chart as a block holds it: no place for the label of an object it no longer has (deleted in the editor). */
+function withoutOrphanPlaces(data: Record<string, unknown>): Record<string, unknown> {
+    if (!(PLACES_KEY in data) || data[PLACES_KEY] === undefined) return data;
+    const names = new Set<string>();
+    for (const key of ['functions', 'tools']) {
+        const list = data[key];
+        if (Array.isArray(list)) for (const o of list) if (o && typeof o === 'object' && typeof (o as Record<string, unknown>).name === 'string') names.add((o as Record<string, string>).name);
+    }
+    const kept = prunePlaces(placesOf(data[PLACES_KEY]), names);
+    const out = { ...data };
+    if (Object.keys(kept).length) out[PLACES_KEY] = kept;
+    else delete out[PLACES_KEY];
+    return out;
+}
+
 /** Focus is in a text field, where Mod+Z belongs to the browser's own text undo. */
 function isTextEditing(el: Element | null): boolean {
     if (!el) return false;
@@ -583,6 +609,20 @@ export class TikzModal extends Modal implements PanelHost {
     /** Built lazily from the last render; null after every render and resize. */
     private dragCtx: DragContext | null = null;
     private dragLayer: DragLayerHandle | null = null;
+    // 6.3
+    /** Labels dragged into place in the preview (src/ui/placeDrag.ts). */
+    private readonly placer: PlaceDrag = new PlaceDrag({
+        svg: () => (this.chartMode === '2d' && this.chartSvg && this.chartSvg.isConnected ? this.chartSvg : null),
+        layout: () => this.layout,
+        screen: () => this.svgBox(),
+        overlay: () => this.dragLayer,
+        decimals: () => this.pixelDecimals(),
+        threshold: () => this.threshold(false),
+        placed: (key) => key in placesOf(this.settings.getValue(PLACES_KEY)),
+        commit: (key, at) => this.setPlace(key, at),
+        cursor: (kind) => this.setCursor(kind === 'over' ? 'is-over-object' : kind === 'dragging' ? 'is-dragging-object' : null),
+        trapEscape: (onEscape) => trapEscape(this, onEscape, true),
+    });
     private dragHint: DragHintHandle | null = null;
     private dragToggle: IconButtonHandle | null = null;
     /** The target under the (button-less) pointer; `timer` is the chip dwell. */
@@ -816,6 +856,11 @@ export class TikzModal extends Modal implements PanelHost {
         }
         const title = this.settings.getValue('title');
         if (typeof title === 'string') this.settings.setValue('title', tpl(title));
+        // 6.3: the labels of a renamed object keep their places.
+        if (kind !== 'parameter') {
+            const places = placesOf(this.settings.getValue(PLACES_KEY));
+            if (Object.keys(places).length) this.settings.setValue(PLACES_KEY, renamePlaces(places, from, to));
+        }
         if (kind === 'parameter') {
             for (const p of this.list<Parameter>('parameters')) if (p.name === from) p.name = to;
         }
@@ -935,6 +980,41 @@ export class TikzModal extends Modal implements PanelHost {
             this.applyChart(data);
             if (onApplied) onApplied();
         });
+    }
+
+    // ================================================================ 6.3: labels put in place
+
+    /** Put label `key` at `at` (null: back to the chart's own place): one edit, undone and redone like a drag. */
+    private setPlace(key: string, at: Place | null): void {
+        const before = placesOf(this.settings.getValue(PLACES_KEY))[key] ?? null;
+        if (JSON.stringify(before) === JSON.stringify(at)) {
+            this.rehoverPending = true;
+            return;
+        }
+        // Only this label: an undo never changes another label moved since.
+        const write = (value: Place | null, expect: Place | null): boolean => {
+            const now = placesOf(this.settings.getValue(PLACES_KEY));
+            if (JSON.stringify(now[key] ?? null) !== JSON.stringify(expect)) return false;
+            if (value) now[key] = value;
+            else delete now[key];
+            this.settings.setValue(PLACES_KEY, Object.keys(now).length ? now : undefined);
+            this.chartPanel?.refresh();
+            this.commit();
+            return true;
+        };
+        write(at, before);
+        const name = placeName(key);
+        const entry: HistoryEntry = {
+            label: at ? t('editor.place.moved', { label: name }) : t('editor.place.back', { label: name }),
+            subject: name,
+            undo: () => write(before, at),
+            redo: () => write(at, before),
+        };
+        this.pushHistory(entry);
+        this.showUndoBar(entry);
+        this.announce(entry.label);
+        // The pointer still rests on the label: its ring again once the new picture is drawn.
+        this.rehoverPending = true;
     }
 
     // ================================================================ paste (6.2.1)
@@ -1132,6 +1212,7 @@ export class TikzModal extends Modal implements PanelHost {
         this.lastRoom = null;
         this.unbindDragKeys();
         this.unbindPaste(); // 6.2.1
+        this.placer.reset(); // 6.3
         this.dragLayer?.destroy();
         this.dragHint?.destroy();
         this.dragLayer = null;
@@ -1694,7 +1775,7 @@ export class TikzModal extends Modal implements PanelHost {
         const key = roomKey(config);
         const range = this.rangeText();
         const room = this.roomHold.roomFor(key, range) ?? undefined;
-        const renderer = new SVGRenderer(config, { math, cache: this.sceneCache, quality, pixelScale, live: this.liveLayer ?? undefined, room }); // 6.0 F4: live
+        const renderer = new SVGRenderer(config, { math, cache: this.sceneCache, quality, pixelScale, live: this.liveLayer ?? undefined, room, placing: true }); // 6.0 F4: live; 6.3: placing
         this.lastRoom = { used: renderer.room.used, own: renderer.room.own, key, range };
         const svg = renderer.render();
         svg.addClass('etz-chart-svg');
@@ -1737,7 +1818,8 @@ export class TikzModal extends Modal implements PanelHost {
         }
         if (this.selected) this.selected.stale = true;
         this.syncOverlay();
-        if (this.drag) return;
+        this.placer.afterRender(); // 6.3
+        if (this.drag || this.placer.active()) return;
         // Hover follows the new picture under a still pointer (a slider moved the line away, or onto it).
         const p = this.lastPointer;
         if ((this.hover || this.rehoverPending) && p) this.updateHover(p.clientX, p.clientY, null, p.pointerType, true);
@@ -1882,6 +1964,7 @@ export class TikzModal extends Modal implements PanelHost {
         });
         chart.addEventListener('pointerleave', () => {
             this.lastPointer = null;
+            this.placer.leave(); // 6.3
             if (this.drag) return;
             this.hideReadout();
             this.clearHover();
@@ -1972,6 +2055,13 @@ export class TikzModal extends Modal implements PanelHost {
         chart.addClass('is-pointer-focus');
         chart.focus({ preventScroll: true });
         this.pendingClick = null;
+        // 6.3: a press on a label (title, axis name, legend, the label of an object) drags it into place; mouse and pen only.
+        if (!this.is3D() && !middle && !this.spaceHeld && e.pointerType !== 'touch' && this.placer.down(e)) {
+            this.clearHover();
+            this.placer.hover(e.target);
+            this.capture(e.pointerId);
+            return;
+        }
         if (!this.is3D()) this.longPress.down(e); // 6.0 F1
         if (this.is3D()) {
             this.drag = {
@@ -2061,6 +2151,8 @@ export class TikzModal extends Modal implements PanelHost {
 
     /** See bindPreviewPointer: a lost capture ends an object drag (commit) or drops a press. */
     private onLostCapture(e: PointerEvent) {
+        // 6.3: a label dragged into place ends as on release.
+        if (this.placer.up(e, false)) return;
         const drag = this.drag;
         if (!drag || drag.pointerId !== e.pointerId) return;
         if (drag.kind === 'object') this.finishObjectDrag(drag);
@@ -2068,6 +2160,14 @@ export class TikzModal extends Modal implements PanelHost {
     }
 
     private onPointerMove(e: PointerEvent) {
+        // 6.3: a label being dragged into place; a move without a button: the release never reached the chart.
+        if (this.placer.active()) {
+            if (e.pointerType !== 'touch' && e.buttons === 0) {
+                if (this.placer.up(e, false)) this.releaseCapture(e.pointerId);
+            } else this.placer.move(e);
+            if (e.pointerType !== 'touch') this.lastPointer = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+            return;
+        }
         // A mouse or pen move without a button during a press or an object drag: the release never reached
         // the chart. End it as a release would, so button-less hover never keeps editing.
         const held = this.drag;
@@ -2097,6 +2197,11 @@ export class TikzModal extends Modal implements PanelHost {
     }
 
     private endDrag(e: PointerEvent, cancelled: boolean) {
+        // 6.3: a label dragged into place: written (or put back when cancelled).
+        if (this.placer.up(e, cancelled)) {
+            this.releaseCapture(e.pointerId);
+            return;
+        }
         // 6.0 F1: a long press asked already; lifting the finger does nothing more.
         if (this.longPress.end(e)) {
             if (this.pendingClick && this.pendingClick.pointerId === e.pointerId) this.pendingClick = null;
@@ -2441,6 +2546,13 @@ export class TikzModal extends Modal implements PanelHost {
             return;
         }
         const element = el ?? this.chartEl?.ownerDocument.elementFromPoint(clientX, clientY) ?? null;
+        // 6.3: over a label that can be dragged into place: its ring, no object under it.
+        if (pointerType !== 'touch' && this.placer.keyAt(element)) {
+            this.clearHover();
+            this.placer.hover(element);
+            return;
+        }
+        this.placer.leave();
         const probe = this.probe(clientX, clientY, element, pointerType);
         if (!probe) {
             this.clearHover();
@@ -2805,6 +2917,8 @@ export class TikzModal extends Modal implements PanelHost {
 
     private onDoubleClick(e: MouseEvent) {
         if (this.is3D()) return;
+        // 6.3: a label put in place by hand goes back to the chart's own place.
+        if (this.placer.dblclick(e)) return;
         const found = this.findTarget(e.clientX, e.clientY, e.target, 'mouse');
         if (!found || found.target.lock) return;
         e.preventDefault();
@@ -3128,6 +3242,8 @@ export class TikzModal extends Modal implements PanelHost {
 
     /** Leaving the picture (2D / 3D, polar, another chart): drop drags, selection, hover, plans and the overlay. */
     private resetDrag() {
+        this.placer.cancel(); // 6.3
+        this.placer.reset();
         this.abortObjectDrag(false);
         this.flushKeySession();
         this.clearSelection();
@@ -3916,7 +4032,7 @@ export class TikzModal extends Modal implements PanelHost {
      * cursor.
      */
     private async emitBlock() {
-        const data = this.settings.serialize();
+        const data = withoutOrphanPlaces(this.settings.serialize()); // 6.3
         if (this.saveAs) {
             this.saveAs.save(data);
             // 6.2.1: as after Insert, its autosaved draft goes too (it showed as unsaved changes in the next editor).

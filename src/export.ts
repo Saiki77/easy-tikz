@@ -34,6 +34,7 @@ import {
     INSIDE_EM,
     InsideSide,
     labelMetricsFor,
+    labelWidthEm,
     textInside,
     tintsAt,
 } from './scene';
@@ -46,6 +47,7 @@ import { stillFrame } from './motion6/clock'; // 6.0 C
 import { legendCorner, legendLabelOf, legendObstacles } from './legend'; // 6.2.1
 import { pixelsTikz } from './iterate/export'; // 6.0 E
 import { pythonComments } from './python/text'; // 6.0 P
+import { Places, keepOuts, labelPlaces, nearView, placeAt, placesOf } from './places'; // 6.3
 
 // ------------------------------------------------------------------ tuning
 
@@ -614,6 +616,14 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
     const view: View = { xmin: config.xmin, xmax: config.xmax, ymin: config.ymin, ymax: config.ymax };
     const polar = config.coordinateSystem === 'polar';
     const paperCm = settings.paperSize();
+    // 6.3: labels put in place by hand, and the texts of the legend (its corner, and the room a placed one takes).
+    const places = placesOf(config.places);
+    const legendLabels: string[] = [];
+    for (const info of ctx.functions()) {
+        const f = (config.functions || [])[info.index];
+        if (f && f.showLegend && !info.hidden && !info.error && !info.domainError && String(f.expression ?? '').trim()) legendLabels.push(legendLabelOf(info, f, ctx));
+    }
+    const named = config.showAxis !== false && !!config.showAxisLabels;
     const scene = computeScene2D({
         functions: config.functions || [],
         tools: config.tools || [],
@@ -628,6 +638,15 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
         motion: stillFrame(settings.getValue('stillTime')),
         clean: cleanNow, // 6.1
         axisNames: { x: String(config.xLabel ?? ''), y: String(config.yLabel ?? '') }, // 6.2.1
+        // 6.3: as the preview asks (renderer keepOutBoxes).
+        places: labelPlaces(places),
+        keepOut: keepOuts(places, {
+            title: ctx.formatTemplate(String(config.title ?? '')),
+            xName: named ? String(config.xLabel ?? '') : '',
+            yName: named ? String(config.yLabel ?? '') : '',
+            turned: yNameTurned(config, view),
+            legend: legendLabels,
+        }),
     });
     const items = scene.items || [];
     const colors = new ColorSet();
@@ -666,11 +685,14 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
         opts.push(...cleanOptions(config, ctx, view, settings.paperSize(), items, colors, layers.numbers)); // 6.2.2: layers.numbers
     } else {
         if (config.axisStyle === 'middle') {
-            opts.push('axis lines=middle, xlabel style={anchor=west}, ylabel style={anchor=south}');
+            // 6.3: a long y name over an axis at the left edge is moved in, as the preview keeps it on its canvas.
+            const fx = Math.min(1, Math.max(0, (0 - view.xmin) / (view.xmax - view.xmin)));
+            const shift = placeAt(places, 'y axis name') ? 0 : yNameShift(config, view, fx, settings.paperSize(), NUMBER_PT[(config.axes ?? LOOK_AXES.classic).numbers]);
+            opts.push(`axis lines=middle, xlabel style={anchor=west}, ylabel style={anchor=south${shiftText(shift)}}`);
             // The y label now stands above the tip of its axis, which is where pgfplots puts the title: with
             // the y axis in the middle of the plot the two would print on top of each other. The preview
             // draws the title above the label, so lift it by the label's line.
-            const titled = !!labelText(ctx.formatTemplate(String(config.title ?? '')));
+            const titled = !!labelText(ctx.formatTemplate(String(config.title ?? ''))) && !placeAt(places, 'title'); // 6.3: a placed title stands where it was put
             if (titled && config.showAxisLabels && labelText(String(config.yLabel ?? ''))) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
         } else if (config.axisStyle === 'axes') opts.push('axis lines=left');
         opts.push(...axisLookOptions(config.axes ?? LOOK_AXES.classic, LOOK_AXES.classic, colors, config.axisStyle === 'box')); // 6.2.1
@@ -688,21 +710,83 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
     if (config.equalScale || polar) opts.push('axis equal image');
     // Layers put the fills under the grid and axis lines (see Layers.render).
     if (anyFill || pictures.length) opts.push('set layers'); // pictures: 6.0 E
-    if (legends) {
+    // 6.3: the chart's own labels put in place by hand, centred on their point (axis cs), as the preview draws them.
+    opts.push(...placedOptions(places, view, config.showAxis !== false && named));
+    const legendAt = placeAt(places, 'legend');
+    if (legends && legendAt) {
+        const p = nearView(legendAt, view);
+        opts.push(`legend cell align=left, legend style={font=${LEGEND_FONT}, at={(axis cs:${fmtNum(p.x)},${fmtNum(p.y)})}, anchor=center}`);
+    } else if (legends) {
         // 6.2.1: the corner where the legend covers no label, as the preview picks it.
-        const labels: string[] = [];
-        for (const info of ctx.functions()) {
-            const f = (config.functions || [])[info.index];
-            if (f && f.showLegend && !info.hidden && !info.error && !info.domainError && String(f.expression ?? '').trim()) labels.push(legendLabelOf(info, f, ctx));
-        }
         const metrics = labelMetricsFor(paperCm.w, paperCm.h);
         const input = { functions: config.functions || [], annotations: config.annotations, axisStyle: config.axisStyle, clean: cleanNow, numberPt: NUMBER_PT[(config.axes ?? LOOK_AXES[cleanNow ? 'clean' : 'classic']).numbers] }; // 6.2.1: numberPt
-        const corner = legendCorner(labels, legendObstacles(input, ctx, items, view, metrics), metrics);
+        const corner = legendCorner(legendLabels, legendObstacles(input, ctx, items, view, metrics), metrics);
         opts.push(`legend pos=${corner}, legend cell align=left, legend style={font=${LEGEND_FONT}}`);
     }
 
     const picture = ['\\begin{tikzpicture}', ...pythonComments(config.tools) /* 6.0 P */, ...colors.lines(), ...layers.boxes, ...axisBlock(opts), ...pictures, ...layers.render(view), '\\end{axis}', '\\end{tikzpicture}']; // pictures: 6.0 E
     return wrap(settings.isStandalone(), libs, picture);
+}
+
+// ----------------------------------------------------------------- 6.3 labels put in place by hand
+
+/** 6.3: the y axis name is turned (along a box or the left edge in Classic, along an axis at an edge in the clean look), as the preview draws it. */
+function yNameTurned(config: RendererConfig, view: View): boolean {
+    if (config.look === 'clean') return config.axisStyle === 'axes' || axisPlace(view.xmin, view.xmax) !== 'zero';
+    return config.axisStyle !== 'middle';
+}
+
+/**
+ * 6.3: the title and the axis names put in place by hand: each centred on
+ * its point (axis cs, brought near the view like the preview's), with the
+ * turn its own spot has (pgfplots turns a y label along a box or an edge
+ * itself). The title loses pgfplots' 6 pt lift (every axis title shift).
+ * `named`: the axes have names to place.
+ */
+function placedOptions(places: Places, view: View, named: boolean): string[] {
+    const out: string[] = [];
+    const at = (key: string) => {
+        const p = placeAt(places, key);
+        if (!p) return null;
+        const q = nearView(p, view);
+        return `at={(axis cs:${fmtNum(q.x)},${fmtNum(q.y)})}, anchor=center`;
+    };
+    const title = at('title');
+    if (title) out.push(`title style={${title}}, every axis title shift=0pt`);
+    const x = named ? at('x axis name') : null;
+    if (x) out.push(`xlabel style={${x}}`);
+    const y = named ? at('y axis name') : null;
+    if (y) out.push(`ylabel style={${y}}`);
+    return out;
+}
+
+/** 6.3: the size of the axis names in pt (\normalsize), the preview's AXIS_LABEL_PT. */
+const NAME_PT = 10;
+
+/**
+ * 6.3: a y name above the end of a y-axis through 0 (centred on it, anchor=south) that would hang past the side
+ * of the picture: past the plot's left edge by more than the axis numbers reach there (an axis at the left edge,
+ * `show x from 0 to 5` with `ylabel Distance $s$ in m`), or past its right edge. The shift in pt (right
+ * positive) that brings it in, as the preview keeps the name on its canvas; 0 when it fits or is wider than the plot.
+ */
+function yNameShift(config: RendererConfig, view: View, fx: number, paper: { w: number; h: number }, numberPt: number): number {
+    if (!config.showAxisLabels) return 0;
+    const w = labelWidthEm(String(config.yLabel ?? '')) * NAME_PT;
+    if (!(w > 0)) return 0;
+    const W = paper.w * PT_PER_CM - 8;
+    // The numbers left of the axis: about as wide as the longer end of the y range.
+    const digits = Math.max(fmtNum(view.ymin).length, fmtNum(view.ymax).length);
+    const left = fx * W + CLEAN_GAP_PT + digits * NUMBER_CHAR_EM * numberPt;
+    const right = (1 - fx) * W + 2;
+    if (w > left + right) return 0;
+    if (w / 2 > left) return w / 2 - left;
+    if (w / 2 > right) return right - w / 2;
+    return 0;
+}
+
+/** 6.3: `, xshift=<pt>pt` for a shift, '' for none. */
+function shiftText(pt: number): string {
+    return Math.abs(pt) >= 0.05 ? `, xshift=${fmtNum(Math.round(pt * 100) / 100)}pt` : '';
 }
 
 // ----------------------------------------------------------------- 6.2.1 the axes, one by one
@@ -752,6 +836,7 @@ const Y_LINE: Record<AxisPlace, string> = { zero: 'middle', low: 'left', high: '
  */
 function cleanOptions(config: RendererConfig, ctx: MathContext, view: View, paper: { w: number; h: number }, items: SceneItem2D[], colors: ColorSet, covered: string[]): string[] {
     const opts: string[] = [];
+    const placed = placesOf(config.places); // 6.3: a name put in place by hand has its own style (placedOptions)
     const place = config.axisStyle === 'axes' ? { x: 'low' as const, y: 'low' as const } : { x: axisPlace(view.ymin, view.ymax), y: axisPlace(view.xmin, view.xmax) };
     // 6.2.1: thin or thick lines (thick: Classic's, pgfplots' own), with or without arrowheads, small or large numbers.
     const axes = config.axes ?? LOOK_AXES.clean;
@@ -768,12 +853,13 @@ function cleanOptions(config: RendererConfig, ctx: MathContext, view: View, pape
     const fy = place.x === 'low' ? 0 : place.x === 'high' ? 1 : (0 - view.ymin) / (view.ymax - view.ymin);
     // An axis at an edge keeps pgfplots' place for its name: beside its numbers.
     const yNamed = config.showAxisLabels && !!labelText(String(config.yLabel ?? ''));
-    if (place.x === 'zero' && config.showAxisLabels && labelText(String(config.xLabel ?? ''))) opts.push(`xlabel style={at={(axis description cs:1,${fmtNum(fy)})}, anchor=west, xshift=3pt}`);
-    if (place.y === 'zero' && yNamed) {
+    if (place.x === 'zero' && config.showAxisLabels && labelText(String(config.xLabel ?? '')) && !placeAt(placed, 'x axis name')) opts.push(`xlabel style={at={(axis description cs:1,${fmtNum(fy)})}, anchor=west, xshift=3pt}`);
+    if (place.y === 'zero' && yNamed && !placeAt(placed, 'y axis name')) {
         // 6.2.1: upright, as in the preview: pgfplots does not turn the name of an axis through the middle (up to 6.2.0 a
         // rotate=-90 here laid it on its side).
-        opts.push(`ylabel style={at={(axis description cs:${fmtNum(fx)},1)}, anchor=south, yshift=3pt}`);
-        if (labelText(ctx.formatTemplate(String(config.title ?? '')))) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
+        // 6.3: moved in when it would hang past the plot's side (an axis at the left edge), as the preview keeps it on its canvas.
+        opts.push(`ylabel style={at={(axis description cs:${fmtNum(fx)},1)}, anchor=south${shiftText(yNameShift(config, view, fx, paper, numberPt))}, yshift=3pt}`);
+        if (labelText(ctx.formatTemplate(String(config.title ?? ''))) && !placeAt(placed, 'title')) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
     }
     // The grid: the light ink at the chart's grid opacity.
     if (config.gridMajor || config.gridMinor) {
@@ -1310,9 +1396,11 @@ function nodeCmd(
 /** Layer 8: scene texts (point, region, curve, segment labels; min / max). */
 function addTexts(layers: Layers, item: SceneItem2D, colors: ColorSet, view: View): void {
     const lines: string[] = [];
-    for (const t of item.texts || []) {
-        const text = labelText(t.text);
-        if (!text || !finitePt(t) || !inView(t, view, TEXT_SLACK)) continue;
+    for (const prim of item.texts || []) {
+        const text = labelText(prim.text);
+        // 6.3: a label put in place by hand is centred on its point, brought near the view as the preview brings it.
+        if (!text || !finitePt(prim) || (!prim.placed && !inView(prim, view, TEXT_SLACK))) continue;
+        const t = prim.placed ? { ...prim, ...nearView(prim, view) } : prim;
         // 6.1: a value the plugin writes sits in a pill in the clean look.
         const pill = cleanNow && !!t.value && t.weight !== 'bold';
         if (pill) colors.named('etzPill', CLEAN_COLOURS.pillLine.slice(1));

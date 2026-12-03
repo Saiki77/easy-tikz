@@ -171,6 +171,9 @@ export const problems = {
     'problems.text.gridTakes': 'grid takes nothing, major, minor, fine or an opacity: grid opacity 0.3',
     'problems.text.numbersTakes': 'Write {axis} numbers every 0.5, {axis} numbers at 1, 3 or {axis} numbers off.',
     'problems.text.sizeTakes': 'size takes width x height in cm, such as size 12 x 6',
+    // 6.3: labels put in place by hand
+    'problems.text.placeTakes': 'Write place the title at (2.5, 27): the title, the x axis name, the y axis name, the legend, the label of P1 or label 2 of P1, and two numbers.',
+    'problems.text.placeUnknown': 'The chart has no function or shape called {name}.',
     'problems.text.boxTakes': 'box takes the three lengths of the 3D box, x : y : z, such as box 1 x 2 x 0.6',
     'problems.text.standsAlone': '{word} stands alone on its line',
     'problems.text.optimumTakes': '{word} takes an objective and a region: {word} 2x + 3y over R1',

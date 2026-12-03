@@ -214,6 +214,7 @@ export const panels: Messages<typeof en> = {
     'panels.words.what.draw': '曲線や図形：draw 2x + 3y = 12',
     'panels.words.what.mark': '点：mark (1, 2) and (3, 4)',
     'panels.words.what.write': 'テキストラベル：write "optimum" at (3, 1)',
+    'panels.words.what.place': '手で動かしたラベルの位置：place the title at (2.5, 27)', // 6.3
     'panels.words.what.from': '範囲や経路の始まり',
     'panels.words.what.to': '範囲や経路の終わり',
     'panels.words.what.and': '範囲、条件、点、オプションをつなぐ',
