@@ -49,6 +49,7 @@ import { LegendCorner, legendCorner, legendLabelOf, legendObstacles } from './le
 // 6.1 clean look
 import { AxisLook, AxisPlace, CLEAN_AXIS_PX, CLEAN_GRID_ALPHA, CLEAN_LINE_PX, CLEAN_VARS, CleanAxisFrame, LOOK_AXES, NUMBER_PT, TickObstacles, TickSpot, axisPlace, cleanTickSpots } from './look';
 import { Room, usableRoom } from './room'; // 6.2.2
+import { KeepOut, Places, keepOuts, labelKey, labelPlaces, placeAt, placesOf } from './places'; // 6.3
 
 /** 6.0 entrances: how a scene item whose step comes in enters (its object's kind, its start, where its points start popping). */
 interface ItemEntrance {
@@ -92,6 +93,13 @@ export interface SVGRendererOptions {
      * left out. Absent: the chart's own room.
      */
     room?: Room;
+    // 6.3
+    /**
+     * The editor, where labels are dragged into place: every label put in
+     * place also tells where the chart would put it (`data-etz-auto`, its box
+     * in viewBox units), which the editor shows while it is dragged.
+     */
+    placing?: boolean;
 }
 
 /** CONTRACT (v4): where the plot area ended up, for mapping pointer positions to math coordinates. */
@@ -299,6 +307,31 @@ function measuredWidth(text: string, fs: number, weight: string | null): number 
     }
 }
 
+/**
+ * 6.3: where an axis name goes by itself: the point it is drawn at (viewBox
+ * units), how it is aligned on it, and whether it is turned (a y name along a
+ * box or an edge, read upwards).
+ */
+interface NameSpot {
+    x: number;
+    y: number;
+    h: HAnchor;
+    v: VAnchor;
+    turned: boolean;
+}
+
+/** 6.3: a box in viewBox units as the `data-etz-auto` attribute writes it: x y width height. */
+function boxText(b: { x0: number; y0: number; x1: number; y1: number }): string {
+    return [b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0].map((v) => num(v)).join(' ');
+}
+
+/** 6.3: the box of a text `w` x `h` aligned `ha`, `va` on (x, y) (as drawLabel draws it). */
+function alignedBox(x: number, y: number, ha: HAnchor, va: VAnchor, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
+    const x0 = ha === 'middle' ? x - w / 2 : ha === 'end' ? x - w : x;
+    const y0 = va === 'above' ? y - h : va === 'below' ? y : y - h / 2;
+    return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+
 interface LegendEntry {
     color: string;
     width: number;
@@ -462,6 +495,11 @@ export class SVGRenderer {
     private popCount = 0;
     /** Masks made this render (sweeps and ripples), by item and kind. */
     private readonly masks = new Map<string, string>();
+    // 6.3
+    /** Labels put in place by hand (RendererConfig.places). */
+    private readonly places: Places;
+    /** SVGRendererOptions.placing: the editor, where labels are dragged. */
+    private readonly placing: boolean;
     /**
      * Set by render() when the drawing has `$...$` labels typeset by MathJax
      * (null otherwise). MathJax styles the glyphs of a new label only after
@@ -490,6 +528,8 @@ export class SVGRenderer {
         this.cache = opts ? opts.cache : undefined;
         this.quality = opts && opts.quality === 'draft' ? 'draft' : 'full';
         this.live = opts?.live ?? null; // 6.0 F4
+        this.places = placesOf(config.places); // 6.3
+        this.placing = !!opts?.placing;
         this.clean = config.look === 'clean'; // 6.1
         this.axes = config.axes ?? LOOK_AXES[this.clean ? 'clean' : 'classic']; // 6.2.1
         this.width = Number.isFinite(config.width) && config.width > 0 ? config.width : 760;
@@ -932,6 +972,10 @@ export class SVGRenderer {
                 motion: cfg.motion,
                 clean: this.clean, // 6.1
                 axisNames: { x: String(cfg.xLabel ?? ''), y: String(cfg.yLabel ?? '') }, // 6.2.1
+                // 6.3: labels put in place by hand stand there; the other labels keep off them.
+                places: labelPlaces(this.places),
+                keepOut: this.keepOutBoxes(fns),
+                autoSpots: this.placing,
             });
             if (this.cache) lastGoodScene.set(this.cache, scene);
             this.movedFns = new Set(scene.movedFunctions ?? []); // 6.0 D
@@ -955,6 +999,88 @@ export class SVGRenderer {
             if (stale && !tool) return false;
             return !(tool && tool.hidden);
         });
+    }
+
+    /**
+     * 6.3: the chart's own labels put in place by hand (title, axis names,
+     * legend), as room the labels of objects keep off. The export asks
+     * keepOuts with the same texts.
+     */
+    private keepOutBoxes(fns: ChartFunction[]): KeepOut[] {
+        if (this.compact || !Object.keys(this.places).length) return [];
+        const cfg = this.config;
+        const named = cfg.showAxis !== false && !!cfg.showAxisLabels;
+        const legend = fns.filter(({ info, f }) => f.showLegend && !info.hidden && !info.error && !info.domainError && !isBlank(f)).map(({ info, f }) => this.legendLabel(info, f));
+        return keepOuts(this.places, {
+            title: this.math.formatTemplate(String(cfg.title ?? '')),
+            xName: named ? String(cfg.xLabel ?? '') : '',
+            yName: named ? String(cfg.yLabel ?? '') : '',
+            turned: this.yNameTurned(),
+            legend,
+        });
+    }
+
+    /** 6.3: the y axis name is drawn turned: along a box or the left edge (Classic), along an axis at an edge (the clean look). */
+    private yNameTurned(): boolean {
+        if (this.clean) return this.config.axisStyle === 'axes' || this.cleanPlaces().y !== 'zero';
+        return this.config.axisStyle !== 'middle';
+    }
+
+    /** 6.3: the canvas less `INSIDE_EM` of a text of `fs`: where the chart's own labels stay. */
+    private canvasInside(fs: number): { x0: number; y0: number; x1: number; y1: number } {
+        const e = INSIDE_EM * fs;
+        return { x0: e, y0: e, x1: this.width - e, y1: this.height - e };
+    }
+
+    /** 6.3: a label put in place by hand: its point in viewBox units (whoever draws it keeps it on the canvas). */
+    private placedPoint(key: string): Pt | null {
+        const p = placeAt(this.places, key);
+        return p ? { x: this.sx(p.x), y: this.sy(p.y) } : null;
+    }
+
+    /**
+     * 6.3: an axis name, at its own spot or where it was put by hand
+     * (centred there, turned as at its own spot), kept on the canvas (6.3:
+     * a long name over an axis at the edge of the plot was cut there). The
+     * element a drag moves carries `data-etz-place`.
+     */
+    private drawName(g: SVGElement, axis: 'x' | 'y', text: string, spot: NameSpot, o: LabelOptions): void {
+        if (!text || !text.trim()) return;
+        const key = axis === 'x' ? 'x axis name' : 'y axis name';
+        const at = this.placedPoint(key);
+        // The whole box takes the pointer (between the letters too), for the editor's drag.
+        o = { ...o, attrs: { ...(o.attrs ?? {}), 'pointer-events': 'bounding-box' } };
+        const x = at ? at.x : spot.x;
+        const y = at ? at.y : spot.y;
+        const inside = this.canvasInside(o.fontSize);
+        let outer: SVGElement;
+        let w: number;
+        let h: number;
+        if (spot.turned) {
+            const turn = `rotate(-90, ${num(x)}, ${num(y)})`;
+            const rotated = this.el('g', { transform: turn });
+            const drawn = this.drawLabel(rotated, text, x, y, { ...o, hAnchor: 'middle', vAnchor: 'middle' });
+            if (!drawn) return;
+            this.attach(g, rotated);
+            outer = rotated;
+            w = drawn.width;
+            h = drawn.height;
+            // Turned, its box on screen is as wide as the text is high, about (x, y).
+            const d = insideShift({ x0: x - h / 2, y0: y - w / 2, x1: x + h / 2, y1: y + w / 2 }, inside);
+            if (Math.abs(d.x) >= 0.01 || Math.abs(d.y) >= 0.01) rotated.setAttribute('transform', `translate(${num(d.x)} ${num(d.y)}) ${turn}`);
+        } else {
+            const drawn = this.drawLabel(g, text, x, y, { ...o, hAnchor: at ? 'middle' : spot.h, vAnchor: at ? 'middle' : spot.v });
+            if (!drawn) return;
+            this.keepInside(drawn, inside);
+            outer = drawn.el;
+            w = drawn.width;
+            h = drawn.height;
+        }
+        outer.setAttribute('data-etz-place', key);
+        if (this.placing && at) {
+            const auto = spot.turned ? { x0: spot.x - h / 2, y0: spot.y - w / 2, x1: spot.x + h / 2, y1: spot.y + w / 2 } : alignedBox(spot.x, spot.y, spot.h, spot.v, w, h);
+            outer.setAttribute('data-etz-auto', boxText(auto));
+        }
     }
 
     // ------------------------------------------------------------ helpers
@@ -1229,6 +1355,25 @@ export class SVGRenderer {
             haloInk: o.haloInk,
             attrs: o.attrs,
         });
+    }
+
+    /**
+     * 6.3: the box a text drawn `drawn` big would have at its automatic
+     * spot `auto` (TextPrim.auto): as drawPlaced aligns it there, with the
+     * pill's own shift in the clean look.
+     */
+    private autoTextBox(auto: NonNullable<TextPrim['auto']>, size: AnnotationSize | undefined, drawn: DrawnLabel, pill: boolean): { x0: number; y0: number; x1: number; y1: number } {
+        const side = auto.anchor && TEXT_ALIGN[auto.anchor] ? auto.anchor : 'center';
+        const align = TEXT_ALIGN[side];
+        const gap = TEXT_GAP_PT[side];
+        let dx = gap.x + (auto.offset ? auto.offset.x : 0);
+        let dy = gap.y + (auto.offset ? auto.offset.y : 0);
+        if (pill) {
+            const pt = FONT_PT[size || 'normal'] || FONT_PT.normal;
+            dx += align.h === 'start' ? 0.45 * pt : align.h === 'end' ? -0.45 * pt : 0;
+            dy += align.v === 'above' ? 0.2 * pt + 1 : align.v === 'below' ? -0.2 * pt - 1 : 0;
+        }
+        return alignedBox(this.sx(auto.x) + dx * this.ptPx, this.sy(auto.y) - dy * this.ptPx, align.h, align.v, drawn.width, drawn.height);
     }
 
     // ---------------------------------------------------- 6.0 entrances
@@ -1629,18 +1774,16 @@ export class SVGRenderer {
             const gap = LABEL_GAP_PT * this.ptPx;
             // 6.0 ML: each axis name says which it is, so the live canvas can write a script's frame(t) xlabel and ylabel into it.
             const label = (hAnchor: HAnchor, vAnchor: VAnchor, axis?: 'x' | 'y'): LabelOptions => ({ color: TEXT_NORMAL, fontSize: axisFs, hAnchor, vAnchor, weight: '500', attrs: axis ? { 'data-etz-axis-name': axis } : undefined });
+            // 6.3: drawName keeps a name on the canvas, and draws one put in place by hand there.
             if (cfg.axisStyle === 'middle') {
                 // Beyond the arrow tips, unrotated, like the export (xlabel anchor=west, ylabel anchor=south).
-                this.drawLabel(g, String(cfg.xLabel ?? ''), right + gap, oy, label('start', 'middle', 'x'));
-                this.drawLabel(g, String(cfg.yLabel ?? ''), ox, top - gap, label('middle', 'above', 'y'));
+                this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: right + gap, y: oy, h: 'start', v: 'middle', turned: false }, label('start', 'middle', 'x'));
+                this.drawName(g, 'y', String(cfg.yLabel ?? ''), { x: ox, y: top - gap, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'y'));
             } else {
                 const yTickW = yT.ticks.reduce((m, k) => Math.max(m, tickText(k).length * tickFs * CHAR_WIDTH_EM), 0);
-                this.drawLabel(g, String(cfg.xLabel ?? ''), left + w / 2, bottom + TICK_LEN + tickGap + tickFs * 1.1 + gap, label('middle', 'below', 'x'));
+                this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: left + w / 2, y: bottom + TICK_LEN + tickGap + tickFs * 1.1 + gap, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
                 const cx = Math.max(axisFs * 0.6, left - TICK_LEN - tickGap - yTickW - gap - axisFs * 0.6);
-                const cy = top + h / 2;
-                const rotated = this.el('g', { transform: `rotate(-90, ${num(cx)}, ${num(cy)})` });
-                this.drawLabel(rotated, String(cfg.yLabel ?? ''), cx, cy, label('middle', 'middle', 'y'));
-                this.attach(g, rotated);
+                this.drawName(g, 'y', String(cfg.yLabel ?? ''), { x: cx, y: top + h / 2, h: 'middle', v: 'middle', turned: true }, label('middle', 'middle', 'y'));
             }
         }
         svg.appendChild(g);
@@ -1752,26 +1895,27 @@ export class SVGRenderer {
                 // 6.2.2: in a held room, a name with no room on its side (its axis came to an edge) is left out until there is.
                 const room = (ok: boolean) => !this.held || ok;
                 // An axis through 0: its name beyond its end. An axis at an edge: its name beside its numbers, as in a box.
+                // 6.3: a name put in place by hand is drawn wherever the room is.
+                const xPlaced = !!placeAt(this.places, 'x axis name');
+                const yPlaced = !!placeAt(this.places, 'y axis name');
                 if (place.x === 'zero') {
-                    if (room(right + lgap + this.textWidth(xName, axisFs) <= this.width - 0.5)) this.drawLabel(g, xName, right + lgap, oy, label('start', 'middle', 'x'));
+                    if (xPlaced || room(right + lgap + this.textWidth(xName, axisFs) <= this.width - 0.5)) this.drawName(g, 'x', xName, { x: right + lgap, y: oy, h: 'start', v: 'middle', turned: false }, label('start', 'middle', 'x'));
                 } else if (place.x === 'low') {
                     const y = bottom + gap + fs * 1.1 + lgap;
-                    if (room(y + nameH <= this.height - 0.5)) this.drawLabel(g, xName, left + w / 2, y, label('middle', 'below', 'x'));
+                    if (xPlaced || room(y + nameH <= this.height - 0.5)) this.drawName(g, 'x', xName, { x: left + w / 2, y, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
                 } else {
                     const y = top - gap - fs * 1.1 - lgap;
-                    if (room(y - nameH >= 0.5)) this.drawLabel(g, xName, left + w / 2, y, label('middle', 'above', 'x'));
+                    if (xPlaced || room(y - nameH >= 0.5)) this.drawName(g, 'x', xName, { x: left + w / 2, y, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'x'));
                 }
                 if (place.y === 'zero') {
-                    if (room(top - lgap - nameH >= 0.5)) this.drawLabel(g, yName, ox, top - lgap, label('middle', 'above', 'y'));
+                    // 6.3: over an axis at the left (or right) edge of the plot, the name keeps on the canvas (drawName).
+                    if (yPlaced || room(top - lgap - nameH >= 0.5)) this.drawName(g, 'y', yName, { x: ox, y: top - lgap, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'y'));
                 } else if (yName.trim()) {
                     const yTickW = yT.ticks.reduce((m, k) => Math.max(m, tickText(k).length * fs * CHAR_WIDTH_EM), 0);
                     const reach = gap + yTickW + lgap + axisFs * 0.6;
                     const cx = place.y === 'low' ? Math.max(axisFs * 0.6, left - reach) : Math.min(this.width - axisFs * 0.6, right + reach);
-                    if (room(place.y === 'low' ? left - reach >= axisFs * 0.6 - 0.5 : right + reach <= this.width - axisFs * 0.6 + 0.5)) {
-                        const cy = top + h / 2;
-                        const rotated = this.el('g', { transform: `rotate(-90, ${num(cx)}, ${num(cy)})` });
-                        this.drawLabel(rotated, yName, cx, cy, label('middle', 'middle', 'y'));
-                        this.attach(g, rotated);
+                    if (yPlaced || room(place.y === 'low' ? left - reach >= axisFs * 0.6 - 0.5 : right + reach <= this.width - axisFs * 0.6 + 0.5)) {
+                        this.drawName(g, 'y', yName, { x: cx, y: top + h / 2, h: 'middle', v: 'middle', turned: true }, label('middle', 'middle', 'y'));
                     }
                 }
             }
@@ -2119,8 +2263,11 @@ export class SVGRenderer {
         const g = this.layer('etz-texts', false);
         for (const item of items) {
             const from = g.children.length;
-            for (const t of item.texts || []) {
-                if (!finitePt(t) || !this.inView(t.x, t.y, TEXT_SLACK)) continue;
+            for (const text of item.texts || []) {
+                // 6.3: a label put in place by hand is drawn wherever its point is, kept on the canvas (keepInside below).
+                if (!finitePt(text) || (!text.placed && !this.inView(text.x, text.y, TEXT_SLACK))) continue;
+                const t = text;
+                const key = t.nth ? labelKey(item.source, t.nth) : null;
                 const bold = t.weight === 'bold';
                 // 6.1: a value the plugin writes sits in a soft pill in the clean look.
                 const pill = this.clean && !!t.value && !bold;
@@ -2134,17 +2281,24 @@ export class SVGRenderer {
                     const dy = side.v === 'above' ? 0.2 * pt + 1 : side.v === 'below' ? -0.2 * pt - 1 : 0;
                     offset = { x: (offset?.x ?? 0) + dx, y: (offset?.y ?? 0) + dy };
                 }
+                // 6.3: every label of an object can be dragged into place (data-etz-place, its key).
+                const own: Record<string, string> = key ? { 'data-etz-place': key, 'pointer-events': 'bounding-box' } : {};
                 const drawnText = this.drawPlaced(g, t.text, t.x, t.y, t.anchor, t.size, {
                     color: bold ? this.boldInk(t.color) : this.css(t.color),
                     halo: !!t.halo && !pill,
                     haloInk: this.haloInk(t.under), // 6.2.1
                     weight: bold ? '600' : undefined,
                     offset,
-                    attrs: t.still ? this.stillAttrs(t, {}) : undefined, // 6.0 ML: a frame(t) text the live canvas draws
+                    attrs: t.still ? this.stillAttrs(t, own) : key ? own : undefined, // 6.0 ML: a frame(t) text the live canvas draws
                 });
                 // 6.2.1: a text the placer measured narrower than it is drawn stays on the picture.
                 if (drawnText) this.keepInside(drawnText, this.canvasBounds(t.size));
-                if (pill && drawnText) this.pillBehind(g, at, drawnText, this.fontPx(FONT_PT[t.size || 'normal'] || FONT_PT.normal));
+                if (pill && drawnText) {
+                    this.pillBehind(g, at, drawnText, this.fontPx(FONT_PT[t.size || 'normal'] || FONT_PT.normal));
+                    if (key) g.children[at]?.setAttribute('data-etz-place', key); // 6.3: the pill moves with its text
+                }
+                // 6.3: in the editor, where the chart would put a label put in place by hand.
+                if (drawnText && this.placing && t.placed && t.auto && finitePt(t.auto)) drawnText.el.setAttribute('data-etz-auto', boxText(this.autoTextBox(t.auto, t.size, drawnText, pill)));
             }
             this.tag(g, from, item.source);
             if (this.entering.has(item)) this.enterEls(kidsFrom(g, from), item, 'rise'); // 6.0 entrances: just after its object
@@ -2268,6 +2422,8 @@ export class SVGRenderer {
      */
     private legendPlace(items: SceneItem2D[], entries: LegendEntry[]): LegendCorner {
         if (!entries.length || this.compact) return 'north east';
+        // 6.3: a legend put in place by hand needs its corner only for the editor's box of where it would go.
+        if (placeAt(this.places, 'legend') && !this.placing) return 'north east';
         const cfg = this.config;
         const metrics = labelMetricsFor(cfg.paperWidthCm ?? 10, cfg.paperHeightCm ?? 10);
         const input = { functions: cfg.functions || [], annotations: cfg.annotations, axisStyle: cfg.axisStyle, clean: this.clean, numberPt: this.tickPt() };
@@ -2324,8 +2480,17 @@ export class SVGRenderer {
             }),
             g.firstChild
         );
-        const left = corner.endsWith('east') ? this.plot.x + this.plot.w - inset - boxWidth : this.plot.x + inset;
-        const top = corner.startsWith('north') ? this.plot.y + inset / 2 : this.plot.y + this.plot.h - inset / 2 - boxHeight;
+        let left = corner.endsWith('east') ? this.plot.x + this.plot.w - inset - boxWidth : this.plot.x + inset;
+        let top = corner.startsWith('north') ? this.plot.y + inset / 2 : this.plot.y + this.plot.h - inset / 2 - boxHeight;
+        // 6.3: a legend put in place by hand is centred on its point, on the canvas; it can be dragged.
+        g.setAttribute('data-etz-place', 'legend');
+        const at = this.placedPoint('legend');
+        if (at) {
+            if (this.placing) g.setAttribute('data-etz-auto', boxText({ x0: left, y0: top, x1: left + boxWidth, y1: top + boxHeight }));
+            const d = insideShift({ x0: at.x - boxWidth / 2, y0: at.y - boxHeight / 2, x1: at.x + boxWidth / 2, y1: at.y + boxHeight / 2 }, this.canvasInside(fs));
+            left = at.x - boxWidth / 2 + d.x;
+            top = at.y - boxHeight / 2 + d.y;
+        }
         g.setAttribute('transform', `translate(${num(left)}, ${num(top)})`);
         svg.appendChild(g);
     }
@@ -2336,17 +2501,26 @@ export class SVGRenderer {
         if (this.compact || !raw.trim()) return;
         const check = this.math.validate(raw, 'template');
         if (!check.ok) this.addIssue({ source: 'chart', field: 'title', message: check.message, severity: 'error' });
-        const g = this.el('g', { class: 'etz-title' });
+        const g = this.el('g', { class: 'etz-title', 'data-etz-place': 'title' });
         // Above the tick-label (or middle-axis label) band; follows a letterboxed plot down.
         const titleFs = this.fontPx(TITLE_PT);
-        const y = this.plot.y - (this.pad.top - this.titleBottom);
-        this.drawLabel(g, this.math.formatTemplate(raw), this.plot.x + this.plot.w / 2, Math.max(titleFs, y), {
+        const y = Math.max(titleFs, this.plot.y - (this.pad.top - this.titleBottom));
+        const cx = this.plot.x + this.plot.w / 2;
+        // 6.3: a title put in place by hand is centred on its point.
+        const at = this.placedPoint('title');
+        const drawn = this.drawLabel(g, this.math.formatTemplate(raw), at ? at.x : cx, at ? at.y : y, {
             color: TEXT_NORMAL,
             fontSize: titleFs,
             hAnchor: 'middle',
-            vAnchor: 'above',
+            vAnchor: at ? 'middle' : 'above',
             weight: '600',
+            attrs: { 'pointer-events': 'bounding-box' },
         });
+        if (drawn) {
+            // 6.3: a long title stays on the canvas.
+            this.keepInside(drawn, this.canvasInside(titleFs));
+            if (this.placing && at) g.setAttribute('data-etz-auto', boxText(alignedBox(cx, y, 'middle', 'above', drawn.width, drawn.height)));
+        }
         this.attach(svg, g);
     }
 }

@@ -82,6 +82,15 @@ export const editor: Messages<typeof en> = {
     'editor.templates.empty': '保存したテンプレートはまだありません。関数のカードのメニューから、関数をテンプレートとして保存できます。',
     'editor.templates.delete': '{name} を削除',
 
+    // 6.3
+    'editor.place.moved': '{label}を移動しました',
+    'editor.place.back': '{label}を元の位置に戻しました',
+    'editor.place.title': 'タイトル',
+    'editor.place.xName': 'x 軸の名前',
+    'editor.place.yName': 'y 軸の名前',
+    'editor.place.legend': '凡例',
+    'editor.place.label': '{name} のラベル',
+    'editor.place.labelN': '{name} のラベル {n}',
     'editor.undo.nothingToUndo': '元に戻す操作はありません',
     'editor.undo.nothingToRedo': 'やり直す操作はありません',
     'editor.undo.undone': '元に戻しました：{label}',

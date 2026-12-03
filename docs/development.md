@@ -55,7 +55,8 @@ src/
     wordsModal.ts    # Chart words: the pieces of the language with your words, bundles, sharing
     slidersDock.ts   # Sliders dock under the preview
     sliderMenu.ts    # 6.3: Numbers to sliders, the items at the top of a card's ... menu
-    dragLayer.ts     # drag overlay over the chart (halo, ghost, pivot mark, snap ring) and the hint chip (the editor's and the note's)
+    dragLayer.ts     # drag overlay over the chart (halo, ghost, pivot mark, snap ring, 6.3: the ring and box of a label) and the hint chip (the editor's and the note's)
+    placeDrag.ts     # 6.3: labels dragged into place in the preview (title, axis names, legend, labels of objects)
     *.css            # per-panel styles
   beyond/            # beyond functions (5.0): data, probability, Riemann sums, slope fields (all pure but cards.ts)
     table.ts         # the nearest Markdown table above a block, its numbers and columns (a side input on the MathContext)
@@ -125,6 +126,7 @@ src/
   geometry.ts        # regions from inequalities, contours, crossings, optimisation, integer points
   scene.ts           # tools and function decorations as drawing primitives, shared by preview and export
   fit.ts             # auto-fit: round ranges that hold everything a chart draws (pure)
+  places.ts          # labels put in place by hand (6.3): the keys, `place ... at` lines, the field `places`, what the placer keeps off (pure)
   renderer.ts        # 2D SVG renderer
   renderer3d.ts      # 3D canvas / SVG renderer
   box3d.ts           # the 3D box as the camera sees it: depth order, edges, tick sides, grid on the back faces, the preview's camera (pure)

@@ -992,6 +992,9 @@ export interface RendererConfig {
     // 6.2.1
     /** The axes: lines, arrows, names and number size (src/look.ts resolveAxes); absent: those of `look`. xLabel, yLabel and zLabel already leave out the letters `names` drops. */
     axes?: AxisLook;
+    // 6.3
+    /** Labels put in place by hand (src/places.ts): the chart field `places`, by key (`title`, `label of P1`); absent: none. 2D only. */
+    places?: Record<string, [number, number]>;
 }
 
 // 6.0 C

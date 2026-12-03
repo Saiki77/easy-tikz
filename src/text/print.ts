@@ -47,6 +47,8 @@ import { ITERATE_KINDS, iterateHead, iterateOptions } from '../iterate/text';
 import { letLines } from '../values/order';
 // 6.0 G
 import { geogebraHead, geogebraOptions } from '../geogebra/text';
+// 6.3
+import { PLACES_KEY, placeEntries, placeLine, placesOf } from '../places';
 
 // ---------------------------------------------------------------- values
 
@@ -547,8 +549,8 @@ const AXIS_LINES: Record<string, Record<string, string>> = {
     covered_numbers: { show: 'keep all numbers', hide: 'hide covered numbers' },
 };
 
-/** The chart lines, each with the fields it covers, in the order a block lists them. */
-const CHART_STATEMENTS: Array<{ keys: string[]; print(min: Data, full: Data): string[] }> = [
+/** The chart lines, each with the fields it covers, in the order a block lists them; `tail`: written after the objects. */
+const CHART_STATEMENTS: Array<{ keys: string[]; print(min: Data, full: Data): string[]; tail?: boolean }> = [
     { keys: ['dimension'], print: (m) => (m.dimension === true ? ['3d'] : 'dimension' in m ? [`set dimension = ${JSON.stringify(m.dimension)}`] : []) },
     // The 3D box as a cube, or with its own lengths x : y : z; without a line it follows the data ranges (the stored default).
     {
@@ -698,21 +700,44 @@ const CHART_STATEMENTS: Array<{ keys: string[]; print(min: Data, full: Data): st
                   ? [`set variables = ${JSON.stringify(m.variables)}`]
                   : [],
     },
+    // 6.3: labels put in place by hand, one line each, after the objects they name (src/places.ts).
+    {
+        keys: [PLACES_KEY],
+        tail: true,
+        print: (m) => {
+            if (!(PLACES_KEY in m)) return [];
+            const raw = m[PLACES_KEY];
+            const places = placesOf(raw);
+            // A field the lines cannot say (a key no label has, a point that is no two numbers) is set exactly.
+            if (stableJson(places) !== stableJson(raw)) return [`set ${PLACES_KEY} = ${JSON.stringify(raw)}`];
+            return placeEntries(places).map(([key, at]) => placeLine(key, at));
+        },
+    },
 ];
 
 const LIST_NAMES: ObjectList[] = ['parameters', 'functions', 'functions3D', 'tools', 'annotations'];
 const COVERED = new Set(['v', ...LIST_NAMES, ...CHART_STATEMENTS.flatMap((s) => s.keys)]);
 
-/** The chart lines for `keys` (all chart fields when null): the statements above, then `set` for the rest. */
-function chartLines(min: Data, full: Data, keys: Set<string> | null): string[] {
+/**
+ * The chart lines for `keys` (all chart fields when null): the statements above, then `set` for the rest.
+ * 6.3: `part` 'head' leaves out the lines written after the objects, 'tail' gives only those.
+ */
+function chartLines(min: Data, full: Data, keys: Set<string> | null, part?: 'head' | 'tail'): string[] {
     const out: string[] = [];
-    for (const s of CHART_STATEMENTS) if (!keys || s.keys.some((k) => keys.has(k))) out.push(...s.print(min, full));
+    for (const s of CHART_STATEMENTS) {
+        if (part && !!s.tail !== (part === 'tail')) continue;
+        if (!keys || s.keys.some((k) => keys.has(k))) out.push(...s.print(min, full));
+    }
+    if (part === 'tail') return out;
     for (const k of Object.keys(min)) {
         if (COVERED.has(k) || (keys && !keys.has(k))) continue;
         out.push(`set ${k} = ${JSON.stringify(min[k])}`);
     }
     return out;
 }
+
+/** 6.3: the statements written after the objects (their keys joined as rewrite groups them). */
+const TAIL_GROUPS = new Set(CHART_STATEMENTS.filter((s) => s.tail).map((s) => s.keys.join(' ')));
 
 /** The statement a chart field belongs to (its keys), or the field alone for `set` lines. */
 function statementKeys(key: string): string[] {
@@ -788,6 +813,8 @@ function pairs(min: Data, full: Data, key: ObjectList): Array<{ min: Data; full:
 
 interface Printed {
     chart: string[];
+    /** 6.3: chart lines written after the objects (labels put in place by hand). */
+    tail: string[];
     objects: Record<ObjectList, string[]>;
     /** 6.0 C: the step of every object, when `then` lines say them (each list in step order). */
     steps?: Record<StepList, number[]>;
@@ -826,7 +853,8 @@ function printParts(source: Data, builtin = false): Printed {
     const ctx: Ctx = { is3D, polar, shown: shownNames(full, rawTools, region), region, tools: all, index: -1 };
     const say = sayer(full, builtin);
     return {
-        chart: chartLines(min, full, null).map(say),
+        chart: chartLines(min, full, null, 'head').map(say),
+        tail: chartLines(min, full, null, 'tail').map(say), // 6.3
         objects: {
             parameters: list(full.parameters).map(sliderLine).map(say),
             functions: pairs(min, full, 'functions').map((p) => say(functionLine(p.min, p.full, ctx))),
@@ -872,6 +900,7 @@ function joinSteps(p: Printed, steps: Record<StepList, number[]>): string {
         if (s > 0 && !lines.length) out.push(then);
         lines.forEach((l, i) => out.push(s > 0 && i === 0 ? `${then} ${l}` : l));
     }
+    out.push(...p.tail); // 6.3
     return out.join('\n');
 }
 
@@ -887,7 +916,8 @@ function rawLine(key: ObjectList, item: Data): string {
 }
 
 // steps: 6.0 C; let lines after the sliders: 6.0 F1
-const join = (p: Printed) => (p.steps ? joinSteps(p, p.steps) : [...p.chart, ...p.objects.parameters, ...linesOf(p, 'tools', true), ...LIST_NAMES.filter((k) => k !== 'parameters').flatMap((k) => linesOf(p, k, false))].join('\n'));
+// tail: 6.3, lines that name the objects above them
+const join = (p: Printed) => (p.steps ? joinSteps(p, p.steps) : [...p.chart, ...p.objects.parameters, ...linesOf(p, 'tools', true), ...LIST_NAMES.filter((k) => k !== 'parameters').flatMap((k) => linesOf(p, k, false)), ...p.tail].join('\n'));
 
 /** The chart a text reads as, in a form that compares equal whatever order the keys came in; `builtin`: only the built-in words. */
 function readAs(text: string, builtin = false): string {
@@ -1129,7 +1159,7 @@ function rewrite(oldText: string, data: Data, form: Form): string {
     };
 
     // Changed chart fields no line set: after the last chart line, else before the first object.
-    const rest = [...dirty].filter((g) => !written.has(g));
+    const rest = [...dirty].filter((g) => !written.has(g) && !TAIL_GROUPS.has(g));
     if (rest.length) {
         let at = -1;
         for (let i = out.length - 1; i >= 0; i--) {
@@ -1187,6 +1217,10 @@ function rewrite(oldText: string, data: Data, form: Form): string {
         if (wanted.length === slots.length) slots.forEach((slot, j) => (out[slot] = stepped && wanted[j] !== out[slot] ? withThen(wanted[j], starts[j], form, printed.say) : wanted[j]));
     }
     if (stepped) writeSteps(out, fresh, form, printed.say); // 6.0 F1
+
+    // 6.3: new lines that name objects (labels put in place by hand) at the end, after the objects.
+    const tail = [...dirty].filter((g) => !written.has(g) && TAIL_GROUPS.has(g));
+    if (tail.length) out.splice(end(), 0, ...form.chart(chartLines(newMin, newFull, new Set(tail.flatMap((g) => g.split(' '))), 'tail')).map((t) => ({ text: t, list: null, chart: true })));
 
     // 6.0 AI: a line that cannot say its object in words is written raw, as the whole print writes it.
     keepNames(out, fresh, form, (f) => form.object(rawLine(f.list, list(newMin[f.list]).find((m) => m.name === f.item.name) ?? f.item)));

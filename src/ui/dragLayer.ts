@@ -2,8 +2,10 @@
  * Drag-to-edit overlay (SPEC3 1.8, 4.6): a sibling SVG laid exactly over the
  * chart SVG (same viewBox, xMidYMid meet) that draws the hover halo, the grab
  * dot, the selection halo, the ghost of the start shape, the pivot mark with
- * its spoke and the snap ring; plus the hint chip (docked in the readout
- * corner while hovering, following the pointer while dragging).
+ * its spoke and the snap ring; 6.3: the dashed ring around a label that can
+ * be dragged into place, and the faint box where the chart would put it;
+ * plus the hint chip (docked in the readout corner while hovering,
+ * following the pointer while dragging).
  *
  * The overlay never takes pointer events and is never part of the chart SVG,
  * so Copy SVG / PNG (which clone the chart SVG only) cannot contain it.
@@ -37,11 +39,28 @@ const SNAP_W = 1.5;
 const SNAP_DASH = [3, 2.5];
 /** Lines are clipped to the plot plus this much (the chart clips at 1 viewBox unit; halos are wider). */
 const CLIP_PAD = 4;
+// 6.3
+/** The ring around a label: its room around the text box, corner radius, line and dashes (CSS px). */
+const LABEL_PAD_X = 4;
+const LABEL_PAD_Y = 3;
+const LABEL_RADIUS = 5;
+const LABEL_RING_W = 1.5;
+const LABEL_RING_DASH = [4, 3];
+const LABEL_GHOST_W = 1;
+const LABEL_GHOST_DASH = [3, 3];
 
 /** Hint placement while dragging: offset from the pointer, and the margin kept to the stage edges (CSS px). */
 const FOLLOW_DX = 14;
 const FOLLOW_DY = 18;
 const EDGE_MARGIN = 8;
+
+/** 6.3: a box in viewBox units (a label's text box). */
+export interface LayerBox {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+}
 
 export interface DragLayerHandle {
     el: SVGSVGElement;
@@ -52,6 +71,10 @@ export interface DragLayerHandle {
     ghost(lines: Pt[][] | null, points: Pt[] | null): void;
     pivot(at: Pt | null, spokeTo: Pt | null): void;
     snap(at: Pt | null): void;
+    /** 6.3: the dashed ring around a label that can be dragged into place (null: none). */
+    labelRing(box: LayerBox | null): void;
+    /** 6.3: the faint box where the chart would put the label being dragged (null: none). */
+    labelGhost(box: LayerBox | null): void;
     clear(): void;
     destroy(): void;
 }
@@ -98,6 +121,9 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
     const pivotG = el.createSvg('g', { cls: 'etz-drag-pivot' });
     const snapG = el.createSvg('g', { cls: 'etz-drag-snap' });
     const grabG = el.createSvg('g', { cls: 'etz-drag-grab' });
+    // 6.3: over everything: a label's place is the last thing a pointer over it looks for.
+    const labelGhostG = el.createSvg('g', { cls: 'etz-drag-label-ghost' });
+    const labelRingG = el.createSvg('g', { cls: 'etz-drag-label-ring' });
 
     let layout: RenderLayout | null = null;
     /** CSS px per viewBox unit of the chart on screen. */
@@ -107,6 +133,8 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
     let ghostState: { lines: Pt[][] | null; points: Pt[] | null } = { lines: null, points: null };
     let pivotState: { at: Pt | null; spokeTo: Pt | null } = { at: null, spokeTo: null };
     let snapState: Pt | null = null;
+    let labelRingState: LayerBox | null = null;
+    let labelGhostState: LayerBox | null = null;
 
     /** CSS px to viewBox units. */
     const u = (px: number) => px / scale;
@@ -206,6 +234,28 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
         snapG.empty();
         drawRing(snapG, snapState, SNAP_R, SNAP_W, SNAP_DASH);
     };
+    /** 6.3: a rounded dashed box around `b` (viewBox units), its room and line in CSS px. */
+    const drawBox = (g: SVGGElement, b: LayerBox | null, width: number, dashes: number[]) => {
+        g.empty();
+        if (!b || !layout || ![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)) return;
+        const px = u(LABEL_PAD_X);
+        const py = u(LABEL_PAD_Y);
+        g.createSvg('rect', {
+            attr: {
+                x: fmt(b.x0 - px),
+                y: fmt(b.y0 - py),
+                width: fmt(Math.max(0, b.x1 - b.x0) + 2 * px),
+                height: fmt(Math.max(0, b.y1 - b.y0) + 2 * py),
+                rx: fmt(u(LABEL_RADIUS)),
+                'stroke-width': fmt(u(width)),
+                'stroke-dasharray': dash(dashes),
+            },
+        });
+    };
+    const renderLabel = () => {
+        drawBox(labelGhostG, labelGhostState, LABEL_GHOST_W, LABEL_GHOST_DASH);
+        drawBox(labelRingG, labelRingState, LABEL_RING_W, LABEL_RING_DASH);
+    };
     const renderAll = () => {
         renderGhost();
         renderSelection();
@@ -214,6 +264,7 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
         renderPivot();
         renderSnap();
         renderGrab();
+        renderLabel(); // 6.3
     };
 
     const updateClip = () => {
@@ -232,7 +283,9 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
         ghostState = { lines: null, points: null };
         pivotState = { at: null, spokeTo: null };
         snapState = null;
-        for (const g of [ghostLines, ghostPoints, selectLines, selectPoint, hoverLines, hoverPoint, spokeG, pivotG, snapG, grabG]) g.empty();
+        labelRingState = null; // 6.3
+        labelGhostState = null;
+        for (const g of [ghostLines, ghostPoints, selectLines, selectPoint, hoverLines, hoverPoint, spokeG, pivotG, snapG, grabG, labelGhostG, labelRingG]) g.empty();
     };
 
     return {
@@ -290,6 +343,14 @@ export function createDragLayer(chart: HTMLElement): DragLayerHandle {
         snap(at) {
             snapState = at;
             renderSnap();
+        },
+        labelRing(box) {
+            labelRingState = box;
+            renderLabel();
+        },
+        labelGhost(box) {
+            labelGhostState = box;
+            renderLabel();
         },
         clear,
         destroy() {

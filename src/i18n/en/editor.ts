@@ -98,6 +98,15 @@ export const editor = {
     'editor.templates.delete': 'Delete {name}',
 
     // Undo and redo (the bar under the tabs, Mod+Z).
+    // 6.3: labels dragged into place
+    'editor.place.moved': 'Moved {label}',
+    'editor.place.back': 'Back in its own place: {label}',
+    'editor.place.title': 'the title',
+    'editor.place.xName': 'the x axis name',
+    'editor.place.yName': 'the y axis name',
+    'editor.place.legend': 'the legend',
+    'editor.place.label': 'the label of {name}',
+    'editor.place.labelN': 'label {n} of {name}',
     'editor.undo.nothingToUndo': 'Nothing to undo',
     'editor.undo.nothingToRedo': 'Nothing to redo',
     /** {label}: what was undone, e.g. "Moved R1 (2)". */

@@ -59,6 +59,7 @@ export const PIECES: readonly Piece[] = [
     piece('draw', 'draw', 'lines', 'panels.words.what.draw'),
     piece('mark', 'mark', 'lines', 'panels.words.what.mark'),
     piece('write', 'write', 'lines', 'panels.words.what.write'),
+    piece('place', 'place', 'lines', 'panels.words.what.place'), // 6.3: a label put in place by hand
     // Beyond functions (5.0): data from the table above the chart or typed in it.
     piece('use-the-table-above', 'use the table above', 'lines', 'beyond.words.what.useTheTableAbove'),
     piece('data', 'data', 'lines', 'beyond.words.what.data'),

@@ -150,6 +150,7 @@ Instead of `R1`, write `in the region` (or `of the region`) when the chart shade
 | `draw a polygon through (0, 0), (4, 0) and (4, 3)` | A closed path. |
 | `draw a brace from (0, -0.5) to (4, -0.5)` | A curly brace, bulging to the left of the direction from the first point to the second. |
 | `write "optimum" at (P1_x, P1_y + 0.4)` | A text label at a point (3D: `(x, y, z)`). |
+| `place the label of P1 at (2.2, 5)` | 6.3: a label moved by hand, centred on the point (plain numbers). Also `place the title at (...)`, `place the x axis name at (...)`, `place the y axis name at (...)`, `place the legend at (...)`, `place label 2 of P1 at (...)` (the second label of P1). Written after the objects; 2D only. |
 | `draw the plane z = h` | A plane in a 3D chart (`x = ...`, `y = ...` too). |
 
 Options: a colour, a thickness, `dashed`, `labelled "text"`, `hidden`. Text labels: a colour, `small` `normal` `large`, `above` `below` `left` `right` `center` (which side of the point the text sits on), `hidden`. Planes: a colour, `opacity 0.25`.
@@ -443,6 +444,7 @@ The linear program of the first section, in Full LaTeX:
 | `mark the integer maximum of 3x + 4y in R1` | `\mark[integer, max, in=R1]{3x + 4y}` |
 | `with lines to the axes`, `with coordinates`, `small`, `large` | `drop lines`, `coordinates`, `small`, `large` |
 | `write "optimum" at (3, 1.2), above` | `\node[at={(3, 1.2)}, above]{optimum}` |
+| `place the title at (2.5, 27)`, `place label 2 of P1 at (4, 1.5)` | `\place[at={(2.5, 27)}]{title}`, `\place[at={(4, 1.5)}]{label 2 of P1}` |
 | `R1: shade ...` | `\shade[name=R1]{...}` |
 | `in red`, `thick`, `dashed`, `hidden`, `labelled "A"`, `opacity 0.3`, `pattern dots` | `red`, `thick`, `dashed`, `hidden`, `label={A}`, `opacity=0.3`, `pattern=dots` |
 | `key=value` (a field) | `key=value` |
@@ -512,6 +514,7 @@ The options above set these fields. A `set` line or a `key=value` option can set
 | `frames` | `false` | The LaTeX export draws every step side by side (the line `frames`). |
 | `stillTime` | `0` | The time in seconds at which the export, print and SVG files draw moving objects. |
 | `turning` `turnSpeed` | `false` (unset) | 3D: the view turns by itself in notes (the line `turning`), `turnSpeed` times the usual speed (`turning, speed 2`). |
+| `places` | (unset) | 6.3, 2D: labels moved by hand, by the words after `place`: `{"title": [2.5, 27], "x axis name": [4.6, 1.2], "y axis name": [0.3, 26], "legend": [3.5, 22], "label of P1": [2.2, 5], "label 2 of P1": [4, 1.5]}`, each the label's centre in the chart's numbers. Usually leave it out: the editor writes it when a person drags a label. |
 | `parameters` `functions` `tools` `annotations` `functions3D` | `[]` | Sliders, functions, shapes, text labels and surfaces. Below. |
 
 ### Sliders: `parameters`
@@ -638,7 +641,7 @@ A line such as `y = x + 1` can be a function (then regions can use it by name, `
 
 ## Where labels go
 
-The labels of points, curves, regions and constraint lines are placed by the plugin: it tries the spots around each point and picks one that does not cover lines, points or other labels. There is no field to choose the side. When a label must sit somewhere exact, use a text label instead.
+The labels of points, curves, regions and constraint lines are placed by the plugin: it tries the spots around each point and picks one that does not cover lines, points or other labels. There is no field to choose the side. When a label must sit somewhere exact, use a text label instead. A person can drag a label (and the title, the axis names, the legend) in the editor: the chart then has a `place ... at (x, y)` line for it (the field `places`); keep such lines as they are.
 
 ### Text labels: `annotations`
 

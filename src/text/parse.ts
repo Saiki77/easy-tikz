@@ -53,6 +53,8 @@ import type { GeoGebraRead } from '../geogebra/text';
 // 6.0 P
 import { pythonBlocks } from '../python/text';
 import { PYTHON_PREFIX } from '../python/tools';
+// 6.3: labels put in place by hand
+import { PLACES_KEY, Places, readPlace } from '../places';
 
 type Data = Record<string, unknown>;
 
@@ -94,6 +96,8 @@ export const KEYWORDS = new Set([
     'integer', 'arrow', 'segment', 'polygon', 'brace', 'text', 'plane', 'raw',
     // the English verbs and openings
     'show', 'plot', 'draw', 'mark', 'write', 'with', 'no', 'double',
+    // 6.3: a label put in place by hand
+    'place',
     // beyond functions (5.0)
     'use', 'data',
     // motion (6.0 C)
@@ -439,6 +443,9 @@ class Builder {
     step = 0;
     /** 6.0 G: the names the chart gives without GeoGebra's lines (`a = x^2 + y^2` with a slider a stays a curve). */
     chartNames: ReadonlySet<string> = new Set();
+    // 6.3
+    /** The objects place lines name (`place the label of P1 at ...`): checked once every line is read. */
+    readonly placeRefs: Array<{ name: string; line: number; at: number }> = [];
 
     problem(at: number, message: string) {
         this.problems.push({ line: this.line, column: at + 1, message });
@@ -995,6 +1002,11 @@ function parseBuiltin(text: string, opts: { trace?: boolean }): TextChart {
         }
     }
     resolveNearest(b);
+    // 6.3: a place line names an object of the chart (a function or a shape; their names are known now).
+    if (b.placeRefs.length) {
+        const names = new Set([...b.functions, ...b.tools].map((o) => o.name).filter((n): n is string => typeof n === 'string'));
+        for (const ref of b.placeRefs) if (!names.has(ref.name)) b.problems.push({ line: ref.line, column: ref.at + 1, message: msg('problems.text.placeUnknown', { name: ref.name }) });
+    }
     b.problems.sort((p, q) => p.line - q.line || p.column - q.column);
     // 6.0 B: a 2D chart that gives x and no y: y follows what is drawn (src/notes6/yfit.ts).
     const c = b.chart;
@@ -1026,6 +1038,17 @@ function statement(b: Builder, line: string) {
         const value = textValue(titled[3]);
         if (key === 'title') b.chart.title = value;
         else b.chart[`axis_label_${key[0]}`] = value;
+        return;
+    }
+    // 6.3: a label put in place by hand: `place the title at (2.5, 27)`, `place label 2 of P1 at (4, 1.5)` (src/places.ts).
+    const placed = /^(\s*)place(?![A-Za-z0-9_(:])\s*(.*)$/i.exec(line);
+    if (placed && !/^[=<>]/.test(placed[2])) {
+        const read = readPlace(placed[2]);
+        if (!read) return b.problem(placed[1].length, msg('problems.text.placeTakes'));
+        const places: Places = { ...((b.chart[PLACES_KEY] as Places | undefined) ?? {}) };
+        places[read.key] = read.at;
+        b.chart[PLACES_KEY] = places;
+        if (read.name) b.placeRefs.push({ name: read.name, line: b.line, at: line.length - placed[2].length + (read.nameAt ?? 0) });
         return;
     }
     // LaTeX formulas (5.0) sit in $...$ as in a note; the dollars go, labels in quotes keep theirs.

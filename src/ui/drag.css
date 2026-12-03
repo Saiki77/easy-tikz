@@ -62,6 +62,18 @@ svg.etz-drag-layer {
     stroke-linecap: butt;
 }
 
+/* 6.3: a label that can be dragged into place: a dashed ring around it,
+   and while it is dragged a faint box where the chart would put it. */
+.etz-drag-layer .etz-drag-label-ring rect {
+    fill: none;
+    stroke: var(--interactive-accent);
+}
+
+.etz-drag-layer .etz-drag-label-ghost rect {
+    fill: none;
+    stroke: var(--text-faint);
+}
+
 /* ---------------------------------------------------------- hint */
 
 .etz-drag-hint {

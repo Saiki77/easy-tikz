@@ -16,6 +16,13 @@ import { FIT_Y, followY } from './notes6/yfit';
 import { pythonAxes, pythonView } from './python/scene'; // 6.0 P
 // 6.1 clean look
 import { AUTO, AxisLook, ChartLook, lookOf, resolveAxes, resolveLook, settleLook } from './look';
+import { PLACES_KEY, placesOf } from './places'; // 6.3
+
+/** 6.3: the labels put in place by hand as the renderer takes them: none, or `places`. */
+function placesField(v: unknown): { places?: Record<string, [number, number]> } {
+    const places = placesOf(v);
+    return Object.keys(places).length ? { places } : {};
+}
 
 /** The six axis range keys. */
 export type RangeKey = 'xmin' | 'xmax' | 'ymin' | 'ymax' | 'zmin' | 'zmax';
@@ -460,6 +467,8 @@ export class SettingsManager {
             // The paper size lets the preview typeset its text at the PDF's scale.
             paperWidthCm: paper.w,
             paperHeightCm: paper.h,
+            // 6.3: labels put in place by hand (2D).
+            ...(is3D ? {} : placesField(this.getValue(PLACES_KEY))),
         };
     }
 

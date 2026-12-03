@@ -215,6 +215,7 @@ export const panels = {
     'panels.words.what.draw': 'A curve or a shape: draw 2x + 3y = 12',
     'panels.words.what.mark': 'Points: mark (1, 2) and (3, 4)',
     'panels.words.what.write': 'A text label: write "optimum" at (3, 1)',
+    'panels.words.what.place': 'A label put in place by hand: place the title at (2.5, 27)', // 6.3
     'panels.words.what.from': 'Start of a range or a path',
     'panels.words.what.to': 'End of a range or a path',
     'panels.words.what.and': 'Joins ranges, conditions, points and options',
