@@ -9,6 +9,11 @@
 //   node scripts/media/release-shots.mjs --out /tmp/shots            # every scene of 6.3
 //   node scripts/media/release-shots.mjs --out /tmp/shots --only columns,resize
 //   node scripts/media/release-shots.mjs --out /tmp/shots --root     # the build in the repository root
+//   node scripts/media/release-shots.mjs --out /tmp/shots --only popup --scale 2   # the popup as a Retina screen shows it
+//
+// --scale is the pixel density of the captures (default 3): the page lays itself out at that density
+// (--force-device-scale-factor), so text and lines are drawn sharp, not enlarged. At 3 the note scenes
+// are 2640 px wide, the editor 3864 px.
 //
 // Scenes of 6.3 (each a raw capture in <out>/raw, the pictures in <out>):
 //   columns    a note with a chart aligned right, text beside it and two rows under it
@@ -20,7 +25,7 @@
 //   popup      What's new after an update from 6.2.5: every slide (light), the first and the last (dark)
 //
 // The pointer is not part of a capture: a drawn arrow (brand/pointer.mjs) marks where it is.
-// Needs ImageMagick (magick) for the pictures: README WebPs in <out>/readme, the popup's 1280 x 720 WebPs in <out>/popup.
+// Needs ImageMagick (magick) for the pictures: README WebPs in <out>/readme, the popup's 2560 x 1440 WebPs in <out>/popup.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +39,7 @@ const { values: args } = parseArgs({
         only: { type: 'string' },
         port: { type: 'string', default: '9462' },
         root: { type: 'boolean', default: false },
+        scale: { type: 'string', default: '3' },
         show: { type: 'boolean', default: false },
     },
 });
@@ -47,6 +53,11 @@ fs.mkdirSync(RAW, { recursive: true });
 const only = args.only ? new Set(args.only.split(',')) : null;
 const want = (name) => !only || only.has(name);
 const say = (text) => process.stderr.write(`[shots] ${text}\n`);
+const SCALE = Number(args.scale);
+if (!(SCALE >= 1 && SCALE <= 4)) {
+    console.error(`--scale must be a number from 1 to 4, not "${args.scale}"`);
+    process.exit(2);
+}
 
 // ------------------------------------------------------------------ notes
 
@@ -124,6 +135,7 @@ const THROW = parseChartText(THROW_TEXT).data;
 // ---------------------------------------------------------------- helpers
 
 let obs = null;
+const magick = (...a) => execFileSync('magick', a, { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MAGICK_TEMPORARY_PATH: process.env.TMPDIR || '/tmp' } });
 
 /** Draw the pointer (a macOS-like arrow, hot spot at x, y) over the page; null removes it. */
 async function pointerAt(p, scale = 1.35) {
@@ -171,11 +183,30 @@ const rectOf = (selector, pad = 0) =>
 
 const centre = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
+/**
+ * A picture of `clip` (a rect in client px, a clip name or a selector, as obs.screenshot takes them): the
+ * whole window, then cut. At a density other than the screen's, a picture of only a part of the window
+ * makes the page lose its pointer capture, which ends a held drag (a resize, a curve, a label) before it
+ * is pictured; a picture of the whole window does not.
+ */
 async function shot(name, clip) {
     await obs.call(() => document.querySelectorAll('.notice').forEach((n) => n.remove()));
+    const rect = await obs.call((c) => window.__etzMedia.clipRect(c), clip);
+    if (!rect) throw new Error(`${name}: nothing to show for ${JSON.stringify(clip)}`);
+    const view = await obs.call(() => ({ w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio }));
+    const x0 = Math.max(0, Math.floor(rect.x));
+    const y0 = Math.max(0, Math.floor(rect.y));
+    const x1 = Math.min(view.w, Math.ceil(rect.x + rect.width));
+    const y1 = Math.min(view.h, Math.ceil(rect.y + rect.height));
+    if (x1 <= x0 || y1 <= y0) throw new Error(`${name}: ${JSON.stringify(clip)} is outside the window`);
+    const whole = path.join(RAW, `${name}.window.png`);
+    await obs.screenshot(whole, { clip: 'window' });
+    const d = view.dpr;
+    const [w, h] = [Math.round((x1 - x0) * d), Math.round((y1 - y0) * d)];
     const file = path.join(RAW, `${name}.png`);
-    const res = await obs.screenshot(file, { clip });
-    say(`${name}: ${res.width} x ${res.height}`);
+    magick(whole, '-crop', `${w}x${h}+${Math.round(x0 * d)}+${Math.round(y0 * d)}`, '+repage', file);
+    fs.rmSync(whole, { force: true });
+    say(`${name}: ${w} x ${h}`);
     return file;
 }
 
@@ -362,6 +393,12 @@ const SCENES = {
         }, 'easy-tikz');
         await obs.waitForSelector('.modal.etz-whatsnew', { timeout: 10000 });
         await sleep(900);
+        // How large a picture shows: the popup's stage in CSS px, and in device px at this density.
+        const stage = await obs.call(() => {
+            const r = document.querySelector('.modal.etz-whatsnew .etz-whatsnew-stage').getBoundingClientRect();
+            return { width: r.width, height: r.height, window: `${window.innerWidth} x ${window.innerHeight}`, dpr: window.devicePixelRatio };
+        });
+        say(`popup: the stage is ${stage.width.toFixed(1)} x ${stage.height.toFixed(1)} CSS px in a ${stage.window} window, ${Math.round(stage.width * stage.dpr)} x ${Math.round(stage.height * stage.dpr)} device px at ${stage.dpr}x`);
         const slides = await obs.call(() => Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-dot')).map((d) => d.getAttribute('aria-label')));
         const heights = [];
         // The focus as the popup set it (Next), before any dot is clicked: the first shot shows it as a reader sees it.
@@ -379,6 +416,16 @@ const SCENES = {
         };
         for (let i = 0; i < slides.length; i++) {
             await show(i);
+            // A picture slide: the size it is drawn at, and that it is shown whole and unscaled by CSS (contain, no transform left).
+            const pic = await obs.call(() => {
+                const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
+                const img = slide && slide.querySelector('img.etz-whatsnew-picture');
+                if (!img) return null;
+                const r = img.getBoundingClientRect();
+                const css = getComputedStyle(img);
+                return { natural: `${img.naturalWidth} x ${img.naturalHeight}`, box: `${r.width.toFixed(1)} x ${r.height.toFixed(1)}`, fit: css.objectFit, rendering: css.imageRendering, transform: css.transform };
+            });
+            if (pic) say(`popup ${i + 1}: picture ${pic.natural} shown in ${pic.box} CSS px (object-fit ${pic.fit}, image-rendering ${pic.rendering}, transform ${pic.transform})`);
             await shot(`popup-${i + 1}`, '.modal.etz-whatsnew');
         }
         await obs.setTheme('dark');
@@ -414,6 +461,7 @@ async function session(names, { show = false, opaque = false } = {}) {
         plugin: args.root ? 'root' : 'source',
         width: 1728,
         height: 1117,
+        scale: SCALE,
         theme: 'light',
         show,
         opaque,
@@ -421,7 +469,10 @@ async function session(names, { show = false, opaque = false } = {}) {
         appConfig: { propertiesInDocument: 'hidden' },
     });
     try {
-        say(`${show ? 'visible' : opaque ? 'quiet opaque' : 'quiet'} windows: ${names.join(', ')}`);
+        // The page must really lay itself out at the density asked for (not a 2x page enlarged afterwards).
+        const dpr = await obs.call(() => window.devicePixelRatio);
+        if (dpr !== SCALE) throw new Error(`the page draws at ${dpr}x, not at ${SCALE}x`);
+        say(`${show ? 'visible' : opaque ? 'quiet opaque' : 'quiet'} windows at ${dpr}x: ${names.join(', ')}`);
         for (const name of names) {
             try {
                 say(`scene ${name}`);
@@ -449,17 +500,22 @@ else {
 }
 // ---------------------------------------------------------------- compose
 
-const magick = (...a) => execFileSync('magick', a, { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MAGICK_TEMPORARY_PATH: process.env.TMPDIR || '/tmp' } });
 const raw = (name) => path.join(RAW, `${name}.png`);
 const has = (name) => fs.existsSync(raw(name));
 
-/** The popup's picture: fit into a white 1280 x 720 stage, WebP at the highest quality that stays at most 40 KB. */
+/**
+ * The popup's picture: fit into a white 2560 x 1440 stage, WebP at quality 90 (lower only when a picture
+ * would pass 250 KB). The popup shows it in at most 924 x 519 CSS px (a 960 px popup), which a Retina
+ * screen draws with 1848 x 1038 device px: the picture is larger than that, so it is only ever made
+ * smaller on screen, never enlarged. Captures at 3x are 2640 px wide or more, so the picture itself is
+ * made smaller too, never enlarged.
+ */
 function popupPicture(file, out) {
-    for (const q of [80, 74, 68, 62, 56]) {
-        magick(file, '-resize', '1280x720', '-background', 'white', '-gravity', 'center', '-extent', '1280x720', '-quality', String(q), '-define', 'webp:method=6', out);
-        if (fs.statSync(out).size <= 40 * 1024) return q;
+    for (const q of [90, 86, 82]) {
+        magick(file, '-filter', 'Lanczos', '-resize', '2560x1440', '-background', 'white', '-gravity', 'center', '-extent', '2560x1440', '-quality', String(q), '-define', 'webp:method=6', out);
+        if (fs.statSync(out).size <= 250 * 1024) return q;
     }
-    return 56;
+    return 82;
 }
 
 const README = path.join(OUT, 'readme');
@@ -475,7 +531,7 @@ try {
         magick(raw(from), '-resize', '1800x>', '-quality', '88', path.join(README, `${to}.webp`));
         say(`readme/${to}.webp: ${Math.round(fs.statSync(path.join(README, `${to}.webp`)).size / 1024)} KB`);
     }
-    // The popup: 1280 x 720 WebPs for src/ui/assets.
+    // The popup: 2560 x 1440 WebPs for src/ui/assets.
     for (const [from, to] of [['columns', 'whatsnew-columns'], ['resize', 'whatsnew-resize'], ['note-drag', 'whatsnew-note-drag'], ['labels-editor', 'whatsnew-labels']]) {
         if (!has(from)) continue;
         const q = popupPicture(raw(from), path.join(POPUP, `${to}.webp`));

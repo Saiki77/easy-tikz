@@ -2264,7 +2264,7 @@ if (started) {
                 if (news[i].picture) {
                     await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: `the picture of ${news[i].id} to load` });
                     const pic = (await whatsNewState()).picture;
-                    assert(pic.width === 1280 && pic.height === 720 && pic.src === 'data:image/webp;base64,', `${news[i].id}: ${JSON.stringify(pic)}`);
+                    assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,', `${news[i].id}: ${JSON.stringify(pic)}`);
                     assert(pic.alt.length > 30, `${news[i].id}: alt text "${pic.alt}"`);
                     seen.push(news[i].id);
                 } else {
