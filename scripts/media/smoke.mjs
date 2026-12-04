@@ -1295,7 +1295,9 @@ if (started) {
             /** The boxes (client px) of the two names and of the plot's axis lines, in the editor's preview or in the note's chart. */
             const names = (where) =>
                 obs.call((w) => {
-                    const svg = w === 'editor' ? window.__etzMedia.requireEditor().chartSvg : document.querySelector('.workspace-leaf.mod-active .block-language-easy-tikz .etz-inline-box svg');
+                    // In the note: the chart on screen (the leaf keeps the other view, hidden, with a chart of its own).
+                    const svg = w === 'editor' ? window.__etzMedia.requireEditor().chartSvg : Array.from(document.querySelectorAll('.workspace-leaf.mod-active .block-language-easy-tikz .etz-inline-box svg')).find((e) => e.getBoundingClientRect().width > 0);
+                    if (!svg) return { x: null, y: null, xAxis: null, yAxis: null };
                     const box = (e) => {
                         if (!e) return null;
                         const r = e.getBoundingClientRect();
