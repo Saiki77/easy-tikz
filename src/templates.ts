@@ -170,9 +170,11 @@ export interface PluginData {
      * 6.3: Charts as columns, the switch for the whole column feature (src/columns): a chart aligned left or right
      * with room beside it gets the note's text after it as a column, with its boundary, its + buttons, the + under it
      * that adds a row and the `%% column end %%` line. Off: every chart stands alone, rows under a chart still show.
-     * Before, the key was textBeside (Text beside narrow charts); its value is kept (columnsSetting).
+     * 6.3.1: off by default; on only once the person switches it on (columnsChosen, see columnsSetting).
      */
     chartColumns: boolean;
+    /** 6.3.1: the person set Charts as columns with its toggle (6.3.0 saved its old default, on, without a choice). */
+    columnsChosen?: boolean;
 }
 
 export const DEFAULT_PLUGIN_DATA: PluginData = {
@@ -208,5 +210,5 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
     imageBackground: 'transparent',
     svgFiles: false,
     interfaceLanguage: 'auto',
-    chartColumns: true,
+    chartColumns: false,
 };

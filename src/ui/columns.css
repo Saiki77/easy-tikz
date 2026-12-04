@@ -115,6 +115,19 @@
     cursor: nwse-resize;
 }
 
+/* 6.3.1: no room beyond a side (src/columns/edges.ts): the handles of that side stand just inside the edge. */
+.etz-inline-stage.etz-handles-in-left > .etz-resize-w,
+.etz-inline-stage.etz-handles-in-left > .etz-resize-nw,
+.etz-inline-stage.etz-handles-in-left > .etz-resize-sw {
+    left: 0;
+}
+
+.etz-inline-stage.etz-handles-in-right > .etz-resize-e,
+.etz-inline-stage.etz-handles-in-right > .etz-resize-ne,
+.etz-inline-stage.etz-handles-in-right > .etz-resize-se {
+    right: 0;
+}
+
 .etz-resize-handle:focus-visible::after {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
 }
@@ -220,20 +233,37 @@ button.etz-col-plus::before {
     width: 22px;
 }
 
+/* 6.3.1: --etz-plus-out-left and -right bring the + nearer the chart where the note leaves less room (src/columns/edges.ts). */
 button.etz-col-plus-left {
-    left: -38px;
+    left: calc(-1 * var(--etz-plus-out-left, 38px));
 }
 
 button.etz-col-plus-left::before {
     left: 100%;
+    width: calc(var(--etz-plus-out-left, 38px) - 16px);
 }
 
 button.etz-col-plus-right {
-    right: -38px;
+    right: calc(-1 * var(--etz-plus-out-right, 38px));
 }
 
 button.etz-col-plus-right::before {
     right: 100%;
+    width: calc(var(--etz-plus-out-right, 38px) - 16px);
+}
+
+/* No room at all beside the chart: the + just inside its edge, past the handle of the edge. */
+.etz-inline-stage.etz-plus-in-left > button.etz-col-plus-left {
+    left: 16px;
+}
+
+.etz-inline-stage.etz-plus-in-right > button.etz-col-plus-right {
+    right: 16px;
+}
+
+.etz-inline-stage.etz-plus-in-left > button.etz-col-plus-left::before,
+.etz-inline-stage.etz-plus-in-right > button.etz-col-plus-right::before {
+    display: none;
 }
 
 .etz-inline-stage.etz-col-addable > button.etz-col-plus {
@@ -256,6 +286,14 @@ button.etz-col-plus-right::before {
 .etz-inline-stage.etz-resizing > button.etz-col-plus {
     opacity: 0;
     pointer-events: none;
+}
+
+/* 6.3.1: in Live Preview the code block's box cut the + and the handles where they stand outside the chart:
+   Obsidian gives every block widget `contain: paint` (important) and hides its overflow on hover. The block
+   of a chart draws up to 40 px beyond its box instead; six classes outweigh Obsidian's hover rule (five). */
+.markdown-source-view.mod-cm6 .cm-content > .cm-embed-block.cm-embed-block:has(> .etz-chart-block) {
+    overflow: visible;
+    overflow-clip-margin: 40px;
 }
 
 /* ------------------------------------------------------------- columns */

@@ -32,10 +32,10 @@ export const COLUMN_GAP = 24;
  * The setting Charts as columns from stored data: its own key, else the key it had before (textBeside, Text beside
  * narrow charts), so a person who switched that off keeps it off; on when neither is stored.
  */
-export function columnsSetting(stored: { chartColumns?: unknown; textBeside?: unknown } | null | undefined): boolean {
-    if (typeof stored?.chartColumns === 'boolean') return stored.chartColumns;
-    if (typeof stored?.textBeside === 'boolean') return stored.textBeside;
-    return true;
+export function columnsSetting(stored: { chartColumns?: unknown; columnsChosen?: unknown } | null | undefined): boolean {
+    // 6.3.1: off unless the person switched it on. 6.3.0 had it on by default and saved that default with every other
+    // setting, so a stored on counts only when the toggle set it (columnsChosen).
+    return stored?.chartColumns === true && stored.columnsChosen === true;
 }
 
 export type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w' | 's';
