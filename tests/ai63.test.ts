@@ -282,3 +282,15 @@ test('ai63: list_charts shows how each chart sits: alone, a column, in a callout
     assert.match(list, /Chart 2 \(line 7, text, ok\), layout: aligned right, width 300 px, no rows, in a callout, quote or list: never a column:/);
     assert.match(list, /Chart 3 \(line 14, JSON, ok\), layout: aligned left, width 900 px, 1 row, stands alone: 0 px beside it in a 700 px note, text needs 240 \(width at most 460 px makes it a column\):/);
 });
+
+test('ai63: with the setting Charts as columns off, list_charts says that an aligned chart only aligns and an end line does nothing', async () => {
+    const host = new FakeHost();
+    let on = true;
+    (host as ChartHost).columnsOn = () => on;
+    host.notes.set('O.md', ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 5', 'set displayAlign = "right"', 'set displayWidth = 300', 'plot f(x) = x', '```', 'Beside the chart.', '', '%% column end %%', '', 'Below.', ''].join('\n'));
+    let list = textOf(await callTool('list_charts', { note: 'O' }, host));
+    assert.match(list, /layout: aligned right, width 300 px, no rows, a column: 400 px of text beside it in a 700 px note, %% column end %% at line 9:/);
+    on = false;
+    list = textOf(await callTool('list_charts', { note: 'O' }, host));
+    assert.match(list, /layout: aligned right, width 300 px, no rows, stands alone: the setting Charts as columns is off, so an aligned chart only aligns, %% column end %% at line 9 \(does nothing while Charts as columns is off\):/);
+});

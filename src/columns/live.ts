@@ -32,7 +32,7 @@ import { COLUMN_GAP } from './size';
 
 /** What the plugin tells the editor's column layout. */
 export interface LiveColumnsHost {
-    /** The setting Text beside narrow charts is on. */
+    /** The setting Charts as columns is on. */
     enabled(): boolean;
     /** The fence languages of chart blocks. */
     tags(): ReadonlySet<string>;
@@ -194,6 +194,10 @@ class ColumnsView implements PluginValue {
     private hoverRaf: number | null = null;
     private stepTimer: number | null = null;
     private readonly onEvent = () => this.request();
+    /** The key of the measure that puts the column classes on the block widgets. */
+    private readonly widgetsKey = {};
+    /** Destroyed: measures requested before still run, and must do nothing. */
+    private dead = false;
 
     constructor(
         private readonly view: EditorView,
@@ -211,9 +215,20 @@ class ColumnsView implements PluginValue {
 
     update(u: ViewUpdate) {
         if (u.docChanged || u.viewportChanged || u.geometryChanged || u.heightChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(setColumns)))) this.request();
+        // Any update may draw a block widget anew (a selection, the focus, a widget Obsidian replaces): its classes
+        // follow the columns of the state, after CodeMirror has drawn (plugins update before the DOM does).
+        this.view.requestMeasure({
+            key: this.widgetsKey,
+            read: () => null,
+            // The editor may have dropped this extension meanwhile (the plugin turned off or loaded again).
+            write: () => {
+                if (!this.dead) this.narrowWidgets(this.view.state.field(columnsField, false)?.columns ?? []);
+            },
+        });
     }
 
     destroy() {
+        this.dead = true;
         this.sizes.disconnect();
         this.view.dom.removeEventListener('etz-columns', this.onEvent);
         this.view.scrollDOM.removeEventListener('mousemove', this.onMove);
@@ -222,8 +237,9 @@ class ColumnsView implements PluginValue {
         if (this.hoverRaf !== null) window.cancelAnimationFrame(this.hoverRaf);
         if (this.stepTimer !== null) window.clearTimeout(this.stepTimer);
         for (const b of this.boundaries.values()) b.el.remove();
-        // The charts go back into their blocks.
+        // The charts go back into their blocks, and the block widgets of the note lose their column classes.
         for (const [el, slot] of this.slots) this.release(el, slot);
+        this.narrowWidgets([]);
         this.layer.remove();
     }
 
@@ -241,7 +257,13 @@ class ColumnsView implements PluginValue {
     }
 
     request() {
-        this.view.requestMeasure({ key: this, read: (v) => ({ measured: this.read(v), kept: this.kept(v) }), write: (m, v) => this.write(m.measured, m.kept, v) });
+        this.view.requestMeasure({
+            key: this,
+            read: (v) => (this.dead || !v.state.field(columnsField, false) ? null : { measured: this.read(v), kept: this.kept(v) }),
+            write: (m, v) => {
+                if (m && !this.dead) this.write(m.measured, m.kept, v);
+            },
+        });
     }
 
     /**
@@ -375,7 +397,8 @@ class ColumnsView implements PluginValue {
         }
         // Charts that are no columns now, or whose block left the editor.
         for (const [el, slot] of Array.from(this.slots)) if (!columns.has(el)) this.release(el, slot);
-        this.narrowWidgets(view, measured);
+        // The columns the lines get in this frame (the dispatch below): the block widgets in the same frame.
+        this.narrowWidgets(next);
         for (const el of Array.from(this.watched)) {
             if (!el.isConnected) {
                 this.sizes.unobserve(el);
@@ -409,23 +432,31 @@ class ColumnsView implements PluginValue {
     }
 
     /**
-     * Block widgets in a column (a $$ formula, a table, an embed) take no line decorations: they get the side
-     * border as a class on their element (CodeMirror leaves a widget's element to its widget).
+     * Block widgets in a column (a $$ formula, a table, a callout, an embed) take no line decorations: they get the
+     * side border as classes on their element (CodeMirror leaves a widget's element to its widget), from the same
+     * columns as the lines, so a widget is in a column exactly when the lines around it are. Run after every
+     * update: CodeMirror may draw a widget anew (scrolling it back, the cursor leaving it) without a new measure.
      */
-    private narrowWidgets(view: EditorView, measured: Measured[]) {
-        const ranges = measured.filter((m) => m.column).map((m) => m.column as LiveColumn);
+    private narrowWidgets(columns: readonly LiveColumn[]) {
+        const view = this.view;
+        const length = view.state.doc.length;
+        const ranges = columns.filter((c) => c.close <= length && c.end <= length);
         for (const child of Array.from(view.contentDOM.children)) {
             if (!child.instanceOf(HTMLElement) || child.hasClass('cm-line') || child.hasClass('etz-col-spacer')) continue;
             let pos = -1;
-            try {
-                pos = view.posAtDOM(child);
-            } catch {
-                pos = -1;
+            if (ranges.length) {
+                try {
+                    pos = view.posAtDOM(child);
+                } catch {
+                    pos = -1;
+                }
             }
             const c = pos < 0 ? undefined : ranges.find((r) => pos > r.close && pos <= r.end);
+            if (!c && !child.hasClass('etz-col-block')) continue;
+            child.toggleClass('etz-col-block', !!c);
             child.toggleClass('etz-col-block-left', c?.side === 'left');
             child.toggleClass('etz-col-block-right', c?.side === 'right');
-            if (c) child.setCssProps({ '--etz-col-side': `${c.margin}px` });
+            child.setCssProps({ '--etz-col-side': c ? `${c.margin}px` : '' });
         }
     }
 

@@ -4,7 +4,9 @@
  * it measures each section as the distance to the next one and stands in
  * for the others with their last height. So nothing here floats: the
  * chart's own section takes no height (the chart sits at its side, placed
- * absolutely), the sections beside it get a side margin, and the last of
+ * absolutely), the sections beside it get a transparent side border (a
+ * margin would lose to themes that set margins with the important flag, as Minimal
+ * does, see columns.css), and the last of
  * them a bottom padding when the text is shorter than the chart. Every
  * height then is the height in the flow, sections that leave and come back
  * look the same, and a chart that stands alone starts below the column.

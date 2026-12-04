@@ -109,9 +109,9 @@ export const plugin: Messages<typeof en> = {
     'plugin.settings.svgFiles.desc': 'すべてのグラフを添付ファイルのフォルダにも SVG ファイルとして保存します（Week 3 · chart 1.svg）。背景は白で、ノートが変わると更新されます。Obsidian Publish、GitHub などプラグインが動かない場所でも表示できます：![[Week 3 · chart 1.svg]] で埋め込みます。',
     // 6.3
     'plugin.settings.inNotes.heading': 'ノートのグラフ',
-    'plugin.settings.textBeside.name': '幅の狭いグラフの横に本文',
-    'plugin.settings.textBeside.desc':
-        '左か右に揃えて横に余白のあるグラフは、その後の本文を横に段として並べます。段はグラフとその下の行の高さまで、またはドラッグした終わりの線まで続きます。区切り線（---）や次のグラフでも終わります。',
+    'plugin.settings.chartColumns.name': 'グラフの段組み',
+    'plugin.settings.chartColumns.desc':
+        '左か右に揃えて横に余白のあるグラフは、その後の本文を横に段として並べます。段はグラフとその下の行の高さまで、またはドラッグした終わりの線まで続きます。区切り線（---）や次のグラフでも終わります。オフにすると、どのグラフも単独で表示され、揃えたグラフは揃えるだけになります。段の線、段や行を追加する + は表示されず、%% column end %% の行は何もしません。グラフの下の行はそのまま表示されます。',
     'plugin.settings.liveChart.name': '編集中はブロックの下にグラフを表示',
     'plugin.settings.liveChart.desc':
         'デフォルトではオンです。ライブプレビューで編集中のブロックのすぐ下にグラフを表示し、入力に合わせてグラフが変わります。オフにすると、カーソルがブロックから離れたときにグラフを表示します。',

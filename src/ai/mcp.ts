@@ -66,6 +66,8 @@ export interface ChartHost {
     blockFormat?(): 'text' | 'json';
     /** 6.3: the fence languages of chart blocks, which end a column (the user's setting); easy-tikz when left out. */
     chartTags?(): ReadonlySet<string>;
+    /** 6.3: the setting Charts as columns (on when left out): off, no chart is a column and end lines do nothing. */
+    columnsOn?(): boolean;
     /**
      * Tell the user what an AI app changed: `message` is a whole sentence in
      * the user's language that names the note (`path`, for a link to it).
@@ -303,6 +305,11 @@ function tagsOf(host: ChartHost): ReadonlySet<string> {
     return host.chartTags ? host.chartTags() : new Set(['easy-tikz']);
 }
 
+/** 6.3: the user switched Charts as columns off. */
+function columnsOff(host: ChartHost): boolean {
+    return host.columnsOn ? !host.columnsOn() : false;
+}
+
 /**
  * 6.3: the note's lines with the column end of the chart block whose
  * closing fence is line `close` (0-based) placed as the layout says: after
@@ -498,7 +505,7 @@ const TOOLS: ToolDef[] = [
                     const b = blocksOf(done.text).find((x) => x.line === done.line);
                     if (!b || !b.end) throw new ToolError('The new block was not found in the note; nothing was written.');
                     lines = placeEnd(lines, b.end - 1, b.prefix, layout, tags) ?? lines;
-                    laid = `\nLayout: ${layoutSummary(chart.data, { prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(lines, b.end - 1, tags) })}.`;
+                    laid = `\nLayout: ${layoutSummary(chart.data, { off: columnsOff(host), prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(lines, b.end - 1, tags) })}.`;
                     return lines.join('\n');
                 })
             );
@@ -538,7 +545,7 @@ const TOOLS: ToolDef[] = [
                         if (parsed.ok) data = parsed.data;
                     }
                     // 6.3: how it sits in the note, with the line of its column end.
-                    const laid = data ? `, layout: ${layoutSummary(data, { prefix: b.prefix, endLine: b.end && !b.prefix ? endLineOf(lines, b.end - 1, tags) : 0 })}` : '';
+                    const laid = data ? `, layout: ${layoutSummary(data, { off: columnsOff(host), prefix: b.prefix, endLine: b.end && !b.prefix ? endLineOf(lines, b.end - 1, tags) : 0 })}` : '';
                     out.push('', `Chart ${i + 1} (line ${b.line}, ${state})${laid}:`, b.text.trim());
                 })
             );
@@ -611,7 +618,7 @@ const TOOLS: ToolDef[] = [
                     // 6.3: the column end, counted from the block's closing fence.
                     const close = b.line + body.length;
                     const placed = placeEnd(lines, close, b.prefix, layout, tags) ?? lines;
-                    laid = `\nLayout: ${layoutSummary(chart, { prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(placed, close, tags) })}.`;
+                    laid = `\nLayout: ${layoutSummary(chart, { off: columnsOff(host), prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(placed, close, tags) })}.`;
                     return placed.join('\n');
                 })
             );

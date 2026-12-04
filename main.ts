@@ -60,7 +60,7 @@ import { listsOf, noteDragClear, noteDragPeek, resetGlides, resetMix, restoreLis
 import { ResizeHandles } from './src/columns/resize';
 import { ChartRows } from './src/columns/rowsView';
 import { ColumnChart, ReadingColumns, columnCharts, readingColumnsFor } from './src/columns/reading';
-import { Handle, MIN_TEXT_BESIDE, SizeNow, SizeStart, canvasOf, columnFits, isCorner, sizePatch } from './src/columns/size';
+import { Handle, MIN_TEXT_BESIDE, SizeNow, SizeStart, canvasOf, columnFits, columnsSetting, isCorner, sizePatch } from './src/columns/size';
 import { placeColumnEnd } from './src/columns/text';
 import { liveColumns } from './src/columns/live';
 import { ROWS_KEY, rowsOf } from './src/text/rows';
@@ -385,7 +385,10 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
             chartLook: lookSetting(stored?.chartLook), // 6.1
             ...axisData(stored), // 6.2.1
             formulaRecognition: recognitionSetting(stored?.formulaRecognition), // 6.2
+            chartColumns: columnsSetting(stored), // 6.3
         };
+        // 6.3: Text beside narrow charts (textBeside) became Charts as columns; its value lives on in chartColumns.
+        delete (this.data as { textBeside?: unknown }).textBeside;
         // The interface in the reader's language (src/i18n): Obsidian's, unless the setting fixes one. Set before
         // anything is built, so every text the plugin makes from here on is in it.
         setLanguage(resolveLanguage(this.data.interfaceLanguage, getLanguage()));
@@ -759,7 +762,7 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
                 this.aiStatus = t('plugin.ai.noServerHere');
                 return;
             }
-            const server = new AiServer(new VaultChartHost(this.app, this.manifest.version, () => this.data.blockFormat, () => new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz'])), { port: this.data.aiPort, token: this.data.aiToken }, http);
+            const server = new AiServer(new VaultChartHost(this.app, this.manifest.version, () => this.data.blockFormat, () => new Set(this.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']), () => this.columnsOn()), { port: this.data.aiPort, token: this.data.aiToken }, http);
             try {
                 await server.start();
             } catch (e) {
@@ -1194,12 +1197,15 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         return found ? body : notFound();
     }
 
-    /** 6.3: the setting Text beside narrow charts. */
+    /** 6.3: the setting Charts as columns (the whole column feature). */
     columnsOn(): boolean {
-        return this.data.textBeside !== false;
+        return this.data.chartColumns !== false;
     }
 
-    /** 6.3: the setting Text beside narrow charts changed: every chart lays its column out again (or stands alone). */
+    /**
+     * 6.3: the setting Charts as columns changed: every chart lays its column out again or stands alone, its + buttons
+     * and the + that adds a row show or go, and every editor draws its column lines again.
+     */
     relayColumns() {
         for (const chart of liveCharts) {
             if (chart.onPage()) chart.relayColumn();
@@ -2416,6 +2422,7 @@ class InlineChart {
     relayColumn() {
         this.resize?.sync();
         this.syncPlus();
+        this.rowsView?.sync();
         this.wrapper.toggleClass('etz-col-fit', !!this.columnSide());
         this.columns?.schedule();
         if (!this.plugin.columnsOn() || this.align() === 'center') this.el.removeClass('etz-col-host', 'etz-col-host-left', 'etz-col-host-right');
@@ -2455,6 +2462,7 @@ class InlineChart {
             rows: () => rowsOf(this.data) ?? [],
             save: (next) => void this.persist({ [ROWS_KEY]: next.length ? next : undefined }),
             editable: !this.live,
+            addable: () => this.plugin.columnsOn(),
         });
     }
 
@@ -2690,10 +2698,10 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 heading: t('plugin.settings.inNotes.heading'),
                 items: [
                     {
-                        name: t('plugin.settings.textBeside.name'),
-                        desc: t('plugin.settings.textBeside.desc'),
-                        aliases: ['columns', 'column', 'wrap text', 'text wrap', 'side by side', 'beside', 'float', 'layout', 'align', 'resize', 'width', '段組み', '列', '横に並べる', '回り込み', 'テキスト', '配置'],
-                        control: { type: 'toggle', key: 'textBeside', defaultValue: true },
+                        name: t('plugin.settings.chartColumns.name'),
+                        desc: t('plugin.settings.chartColumns.desc'),
+                        aliases: ['columns', 'column', 'charts as columns', 'side by side', 'text beside', 'beside', 'rows', 'row', 'text below', 'add row', 'column end', 'wrap text', 'text wrap', 'float', 'layout', '段組み', '段', '列', 'グラフを段に', '横に並べる', '本文を横に', '回り込み', '行', '下の行', '行を追加', '段の終わり'],
+                        control: { type: 'toggle', key: 'chartColumns', defaultValue: true },
                     },
                     {
                         name: t('notes6.settings.noteDrag.name'),
@@ -3032,8 +3040,8 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 this.plugin.data.noteDrag = Boolean(value);
                 this.plugin.syncNoteDrag();
                 break;
-            case 'textBeside': // 6.3
-                this.plugin.data.textBeside = Boolean(value);
+            case 'chartColumns': // 6.3
+                this.plugin.data.chartColumns = Boolean(value);
                 this.plugin.relayColumns();
                 break;
             case 'chartWordsWrite':

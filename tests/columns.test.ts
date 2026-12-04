@@ -5,7 +5,8 @@
  * and how the `%% column end %%` line is placed, moved and removed; and the
  * resize rules: corners scale, edges change the paper while the canvas grows
  * with the shown size (letters keep their size on screen), a centred chart
- * grows on both sides, widths snap to half the note, and what a resize writes.
+ * grows on both sides, widths snap to half the note, and what a resize writes;
+ * the setting Charts as columns keeps the value of Text beside narrow charts.
  */
 import { test, assert, near } from './_lib';
 import { readBlock } from '../src/blockjson';
@@ -15,7 +16,8 @@ import { parseChartText } from '../src/text/parse';
 import { printChartText, printFullText, printWordsText, writeChartText } from '../src/text/print';
 import { ROWS_KEY, rowLines, safeRow, splitRows } from '../src/text/rows';
 import { COLUMN_END, autoCount, blocksFrom, columnText, endAfterDrop, placeColumnEnd } from '../src/columns/text';
-import { SizeStart, canvasOf, columnFits, handleShown, keyStep, previewFor, resized, sizePatch } from '../src/columns/size';
+import { SizeStart, canvasOf, columnFits, columnsSetting, handleShown, keyStep, previewFor, resized, sizePatch } from '../src/columns/size';
+import { DEFAULT_PLUGIN_DATA } from '../src/templates';
 
 type Data = Record<string, unknown>;
 
@@ -329,4 +331,22 @@ test('size: a chart is a column when aligned to a side with 240 px of text besid
     assert.equal(columnFits('left', 560, 800), true);
     assert.equal(columnFits('left', 561, 800), false);
     assert.equal(columnFits('center', 200, 800), false);
+});
+
+// ---------------------------------------------------------------- setting
+
+test('setting: Charts as columns is on by default and keeps what Text beside narrow charts was', () => {
+    assert.equal(DEFAULT_PLUGIN_DATA.chartColumns, true);
+    assert.ok(!('textBeside' in DEFAULT_PLUGIN_DATA), 'the old key is gone from the defaults');
+    // A new install, or data from before 6.3.
+    assert.equal(columnsSetting(null), true);
+    assert.equal(columnsSetting(undefined), true);
+    assert.equal(columnsSetting({}), true);
+    // A person who switched Text beside narrow charts off keeps it off, and on stays on.
+    assert.equal(columnsSetting({ textBeside: false }), false);
+    assert.equal(columnsSetting({ textBeside: true }), true);
+    // The new key wins over the old one; anything but a boolean counts as not stored.
+    assert.equal(columnsSetting({ chartColumns: true, textBeside: false }), true);
+    assert.equal(columnsSetting({ chartColumns: false, textBeside: true }), false);
+    assert.equal(columnsSetting({ chartColumns: 'no', textBeside: 'no' }), true);
 });

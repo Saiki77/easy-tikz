@@ -23,6 +23,8 @@ export interface RowsHost {
     save(rows: string[]): void;
     /** Rows can be added, written and deleted (not in the chart under a block being edited). */
     editable: boolean;
+    /** The + that adds a row shows: it is part of the column feature (the setting Charts as columns). */
+    addable(): boolean;
 }
 
 /** Events that would reach Live Preview and move its cursor or type into the note. */
@@ -31,6 +33,7 @@ const KEEP = ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'keyup
 export class ChartRows {
     readonly el: HTMLElement;
     private readonly list: HTMLElement;
+    private readonly add: HTMLButtonElement | null = null;
     private rows: string[];
     private editing = -1;
     private selected = new Set<number>();
@@ -47,6 +50,7 @@ export class ChartRows {
         if (host.editable) {
             const add = this.el.createEl('button', { cls: 'etz-rows-add', text: '+', attr: { type: 'button', 'aria-label': t('plugin.rows.add'), 'data-tooltip-position': 'bottom' } });
             add.addEventListener('click', () => this.addRow());
+            this.add = add;
             this.list.addEventListener('pointerdown', (e) => this.down(e));
             this.list.addEventListener('pointermove', (e) => this.move(e));
             this.list.addEventListener('pointerup', (e) => this.up(e));
@@ -57,7 +61,13 @@ export class ChartRows {
             this.list.addEventListener('keydown', (e) => this.key(e));
             parent.ownerDocument.addEventListener('pointerdown', this.outside, true);
         }
+        this.sync();
         this.draw();
+    }
+
+    /** The setting Charts as columns changed: the + shows or goes (rows already written stay, they are the note's text). */
+    sync() {
+        this.add?.toggleClass('tikz-hidden', !this.host.addable());
     }
 
     /** The chart left the page. */
