@@ -273,6 +273,48 @@ export function axisPlace(lo: number, hi: number): AxisPlace {
     return 'zero';
 }
 
+// ------------------------------------------------------------ 6.3.1 where the axis names stand
+
+/**
+ * 6.3.1: where an axis name stands: at the end of its axis (x right of its
+ * end, y upright above it), or beside its numbers, outside the plot (x
+ * centred below them, or above at the top edge; y turned, left of them, or
+ * right at the right edge).
+ */
+export type NamePlace = 'end' | 'beside';
+
+/** The chart fields axis_label_place_x and axis_label_place_y as a place; null: Auto (the field left out). */
+export function namePlaceOf(v: unknown): NamePlace | null {
+    return v === 'end' || v === 'beside' ? v : null;
+}
+
+/**
+ * 6.3.1: where the x and y names stand: the chart's own place, else Auto,
+ * as up to 6.3.0: in the clean look at the end of an axis through 0 and
+ * beside the numbers of an axis at an edge (L axes: both at edges); in
+ * Classic at the ends of middle axes and beside the numbers of L axes and
+ * of a box.
+ */
+export function namePlaces(
+    clean: boolean,
+    axisStyle: AxisStyle | undefined,
+    view: { xmin: number; xmax: number; ymin: number; ymax: number },
+    own: { x?: NamePlace | null; y?: NamePlace | null } = {}
+): { x: NamePlace; y: NamePlace } {
+    let auto: { x: NamePlace; y: NamePlace };
+    if (clean) {
+        const edges = axisStyle === 'axes';
+        auto = {
+            x: !edges && axisPlace(view.ymin, view.ymax) === 'zero' ? 'end' : 'beside',
+            y: !edges && axisPlace(view.xmin, view.xmax) === 'zero' ? 'end' : 'beside',
+        };
+    } else {
+        const m: NamePlace = axisStyle === 'middle' ? 'end' : 'beside';
+        auto = { x: m, y: m };
+    }
+    return { x: own.x ?? auto.x, y: own.y ?? auto.y };
+}
+
 // ------------------------------------------------------------ numbers out of the way
 
 /** A rectangle in screen units (y down). */

@@ -43,7 +43,7 @@ import { boxFactors, screenCamera, screenPoint } from './box3d';
 import { EXTREMUM_RADIUS, KIND_COLOUR, LabelSide, criticalLabel, placeLabels, surfaceExtrema } from './extrema3d'; // 6.3
 import { AxisTicks, Tick, TickAxis, autoTickSteps, axisTicks, tickOptions } from './ticks';
 // 6.1 clean look
-import { AxisLook, AxisPlace, CLEAN_COLOURS, CLEAN_GRID_ALPHA, CLEAN_LINE_TIKZ, CleanAxisFrame, LOOK_AXES, NUMBER_PT, TickObstacles, axisPlace, cleanTickSpots } from './look';
+import { AxisLook, AxisPlace, CLEAN_COLOURS, CLEAN_GRID_ALPHA, CLEAN_LINE_TIKZ, CleanAxisFrame, LOOK_AXES, NUMBER_PT, NamePlace, TickObstacles, axisPlace, cleanTickSpots, namePlaces } from './look';
 import { stillFrame } from './motion6/clock'; // 6.0 C
 import { legendCorner, legendLabelOf, legendObstacles } from './legend'; // 6.2.1
 import { pixelsTikz } from './iterate/export'; // 6.0 E
@@ -685,17 +685,28 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
         // 6.1: the clean look's axes, grid and numbers.
         opts.push(...cleanOptions(config, ctx, view, settings.paperSize(), items, colors, layers.numbers)); // 6.2.2: layers.numbers
     } else {
+        // 6.3.1: each name at the end of its axis or beside its numbers, as the chart sets it (namePlaces).
+        const names = namePlaces(false, config.axisStyle, view, ownNamePlaces(config));
+        const numberPt = NUMBER_PT[(config.axes ?? LOOK_AXES.classic).numbers];
         if (config.axisStyle === 'middle') {
             // 6.3: a long y name over an axis at the left edge is moved in, as the preview keeps it on its canvas.
             const fx = Math.min(1, Math.max(0, (0 - view.xmin) / (view.xmax - view.xmin)));
-            const shift = placeAt(places, 'y axis name') ? 0 : yNameShift(config, view, fx, settings.paperSize(), NUMBER_PT[(config.axes ?? LOOK_AXES.classic).numbers]);
-            opts.push(`axis lines=middle, xlabel style={anchor=west}, ylabel style={anchor=south${shiftText(shift)}}`);
-            // The y label now stands above the tip of its axis, which is where pgfplots puts the title: with
-            // the y axis in the middle of the plot the two would print on top of each other. The preview
-            // draws the title above the label, so lift it by the label's line.
-            const titled = !!labelText(ctx.formatTemplate(String(config.title ?? ''))) && !placeAt(places, 'title'); // 6.3: a placed title stands where it was put
-            if (titled && config.showAxisLabels && labelText(String(config.yLabel ?? ''))) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
-        } else if (config.axisStyle === 'axes') opts.push('axis lines=left');
+            const shift = placeAt(places, 'y axis name') ? 0 : yNameShift(config, view, fx, settings.paperSize(), numberPt);
+            const xStyle = names.x === 'end' ? 'xlabel style={anchor=west}' : besideX(placeAt(places, 'x axis name') ? null : CLASSIC_NUMBERS_BELOW_PT + 1.1 * numberPt + NAME_GAP_PT);
+            const yStyle = names.y === 'end' ? `ylabel style={anchor=south${shiftText(shift)}}` : besideY(placeAt(places, 'y axis name') ? null : (CLASSIC_NUMBERS_BELOW_PT + numbersWidth(view, numberPt) + NAME_GAP_PT) / plotWidthPt(paperCm));
+            opts.push(['axis lines=middle', xStyle, yStyle].filter(Boolean).join(', '));
+        } else {
+            if (config.axisStyle === 'axes') opts.push('axis lines=left');
+            // 6.3.1: L axes and a box name their axes beside the numbers (pgfplots' own place, the y name turned); at the end: x right of the
+            // bottom line, y upright above the left one.
+            if (names.x === 'end' && !placeAt(places, 'x axis name')) opts.push('xlabel style={at={(axis description cs:1,0)}, anchor=west, xshift=3pt}');
+            if (names.y === 'end') opts.push(placeAt(places, 'y axis name') ? 'ylabel style={rotate=-90}' : 'ylabel style={rotate=-90, at={(axis description cs:0,1)}, anchor=south, yshift=3pt}');
+        }
+        // The y label now stands above the tip of its axis, which is where pgfplots puts the title: with
+        // the y axis in the middle of the plot the two would print on top of each other. The preview
+        // draws the title above the label, so lift it by the label's line.
+        const titled = !!labelText(ctx.formatTemplate(String(config.title ?? ''))) && !placeAt(places, 'title'); // 6.3: a placed title stands where it was put
+        if (names.y === 'end' && titled && config.showAxisLabels && labelText(String(config.yLabel ?? ''))) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
         opts.push(...axisLookOptions(config.axes ?? LOOK_AXES.classic, LOOK_AXES.classic, colors, config.axisStyle === 'box')); // 6.2.1
         opts.push(...gridOptions(config));
         opts.push(...numbersOptions(config, ctx, [['x', view.xmin, view.xmax], ['y', view.ymin, view.ymax]]));
@@ -731,10 +742,54 @@ function tikz2D(settings: SettingsManager, ctx: MathContext, config: RendererCon
 
 // ----------------------------------------------------------------- 6.3 labels put in place by hand
 
-/** 6.3: the y axis name is turned (along a box or the left edge in Classic, along an axis at an edge in the clean look), as the preview draws it. */
+/** 6.3: the y axis name is turned (beside its numbers; 6.3.1: wherever the chart puts it), as the preview draws it. */
 function yNameTurned(config: RendererConfig, view: View): boolean {
-    if (config.look === 'clean') return config.axisStyle === 'axes' || axisPlace(view.xmin, view.xmax) !== 'zero';
-    return config.axisStyle !== 'middle';
+    return namePlaces(config.look === 'clean', config.axisStyle, view, ownNamePlaces(config)).y === 'beside';
+}
+
+// ----------------------------------------------------------------- 6.3.1 where the axis names stand
+
+/** 6.3.1: the chart's own places of its axis names (absent: Auto). */
+function ownNamePlaces(config: RendererConfig): { x?: NamePlace; y?: NamePlace } {
+    return { x: config.xLabelPlace, y: config.yLabelPlace };
+}
+
+/** 6.3.1: the gap between the numbers and a name beside them, in pt (the preview's LABEL_GAP_PT). */
+const NAME_GAP_PT = 3;
+/** 6.3.1: how far Classic's numbers reach past an axis before their own height, in pt (tick and gap; the preview's TICK_LEN and TICK_GAP_PT). */
+const CLASSIC_NUMBERS_BELOW_PT = 6;
+
+/** 6.3.1: the plot's width in pt, as the clean look's numbers take it. */
+function plotWidthPt(paper: { w: number }): number {
+    return Math.max(1, paper.w * PT_PER_CM - 8);
+}
+
+/** 6.3.1: the plot's height in pt. */
+function plotHeightPt(paper: { h: number }): number {
+    return Math.max(1, paper.h * PT_PER_CM - 8);
+}
+
+/** 6.3.1: about how wide the y numbers are, in pt (as long as the longer end of the y range). */
+function numbersWidth(view: View, numberPt: number): number {
+    return Math.max(fmtNum(view.ymin).length, fmtNum(view.ymax).length) * NUMBER_CHAR_EM * numberPt;
+}
+
+/**
+ * 6.3.1: the x name beside the numbers of an axis through 0: centred under the plot, `below` pt under its
+ * bottom edge (null: put in place by hand, where placedOptions puts it: nothing).
+ */
+function besideX(below: number | null): string {
+    if (below === null) return '';
+    return `xlabel style={at={(axis description cs:0.5,0)}, anchor=north, yshift=-${fmtNum(Math.round(below * 100) / 100)}pt}`;
+}
+
+/**
+ * 6.3.1: the y name beside the numbers of an axis through 0: turned, its middle on the plot's middle height,
+ * `left` (a share of the plot's width) left of the plot (null: put in place by hand, only turned).
+ */
+function besideY(left: number | null): string {
+    if (left === null) return 'ylabel style={rotate=90}';
+    return `ylabel style={at={(axis description cs:${fmtNum(-Math.round(left * 10000) / 10000)},0.5)}, rotate=90, anchor=south}`;
 }
 
 /**
@@ -853,14 +908,29 @@ function cleanOptions(config: RendererConfig, ctx: MathContext, view: View, pape
     const fx = place.y === 'low' ? 0 : place.y === 'high' ? 1 : (0 - view.xmin) / (view.xmax - view.xmin);
     const fy = place.x === 'low' ? 0 : place.x === 'high' ? 1 : (0 - view.ymin) / (view.ymax - view.ymin);
     // An axis at an edge keeps pgfplots' place for its name: beside its numbers.
+    // 6.3.1: or where the chart puts each name (namePlaces): beside the numbers of an axis through 0 is outside the plot, at its
+    // low edge, clear of numbers that hang past it; at the end of an axis at an edge is right of it (x) or upright above it (y).
+    const names = namePlaces(true, config.axisStyle, view, ownNamePlaces(config));
+    const xNamed = config.showAxisLabels && !!labelText(String(config.xLabel ?? ''));
     const yNamed = config.showAxisLabels && !!labelText(String(config.yLabel ?? ''));
-    if (place.x === 'zero' && config.showAxisLabels && labelText(String(config.xLabel ?? '')) && !placeAt(placed, 'x axis name')) opts.push(`xlabel style={at={(axis description cs:1,${fmtNum(fy)})}, anchor=west, xshift=3pt}`);
-    if (place.y === 'zero' && yNamed && !placeAt(placed, 'y axis name')) {
+    const xPlaced = !!placeAt(placed, 'x axis name');
+    const yPlaced = !!placeAt(placed, 'y axis name');
+    if (xNamed && !xPlaced && names.x === 'end') opts.push(`xlabel style={at={(axis description cs:1,${fmtNum(fy)})}, anchor=west, xshift=3pt}`);
+    // Clear of the numbers under the axis and of a y number at the bottom of the range, half of which hangs past the edge.
+    else if (xNamed && !xPlaced && place.x === 'zero') opts.push(besideX(Math.max(0.55 * numberPt, CLEAN_GAP_PT + 1.1 * numberPt - fy * plotHeightPt(paper)) + NAME_GAP_PT));
+    if (yNamed && names.y === 'end') {
         // 6.2.1: upright, as in the preview: pgfplots does not turn the name of an axis through the middle (up to 6.2.0 a
-        // rotate=-90 here laid it on its side).
+        // rotate=-90 here laid it on its side). 6.3.1: it turns the name of an axis at an edge, so that one is turned back.
         // 6.3: moved in when it would hang past the plot's side (an axis at the left edge), as the preview keeps it on its canvas.
-        opts.push(`ylabel style={at={(axis description cs:${fmtNum(fx)},1)}, anchor=south${shiftText(yNameShift(config, view, fx, paper, numberPt))}, yshift=3pt}`);
+        const back = place.y === 'zero' ? '' : 'rotate=-90, ';
+        if (!yPlaced) opts.push(`ylabel style={${back}at={(axis description cs:${fmtNum(fx)},1)}, anchor=south${shiftText(yNameShift(config, view, fx, paper, numberPt))}, yshift=3pt}`);
+        else if (back) opts.push('ylabel style={rotate=-90}');
         if (labelText(ctx.formatTemplate(String(config.title ?? ''))) && !placeAt(placed, 'title')) opts.push(`title style={yshift=${MIDDLE_TITLE_LIFT_PT}pt}`);
+    } else if (yNamed && place.y === 'zero') {
+        const W = plotWidthPt(paper);
+        // Clear of the y numbers and of the x number at the left end of the range, half of which hangs past the edge.
+        const hang = (fmtNum(view.xmin).length * NUMBER_CHAR_EM * numberPt) / 2;
+        opts.push(besideY(yPlaced ? null : (Math.max(hang, CLEAN_GAP_PT + numbersWidth(view, numberPt) - fx * W) + NAME_GAP_PT) / W));
     }
     // The grid: the light ink at the chart's grid opacity.
     if (config.gridMajor || config.gridMinor) {

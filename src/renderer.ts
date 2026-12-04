@@ -47,7 +47,7 @@ import { themedColor } from './motion6/liveprims'; // 6.0 F4
 import { EntranceKind, StepEntrance, clipLines, clipSegment, grownLine, labelStart, middleOf, nearestOn, partialLines, popDelay, riseAt, rippleStops, toolKind } from './motion6/entrances';
 import { LegendCorner, legendCorner, legendLabelOf, legendObstacles } from './legend'; // 6.2.1
 // 6.1 clean look
-import { AxisLook, AxisPlace, CLEAN_AXIS_PX, CLEAN_GRID_ALPHA, CLEAN_LINE_PX, CLEAN_VARS, CleanAxisFrame, LOOK_AXES, NUMBER_PT, TickObstacles, TickSpot, axisPlace, cleanTickSpots } from './look';
+import { AxisLook, AxisPlace, CLEAN_AXIS_PX, CLEAN_GRID_ALPHA, CLEAN_LINE_PX, CLEAN_VARS, CleanAxisFrame, LOOK_AXES, NUMBER_PT, NamePlace, TickObstacles, TickSpot, axisPlace, cleanTickSpots, namePlaces } from './look';
 import { Room, usableRoom } from './room'; // 6.2.2
 import { KeepOut, Places, keepOuts, labelKey, labelPlaces, placeAt, placesOf } from './places'; // 6.3
 
@@ -716,22 +716,25 @@ export class SVGRenderer {
         const titleH = String(cfg.title ?? '').trim() ? this.fontPx(TITLE_PT) * 1.25 : 0;
         const title = titleH ? titleH + pt(TITLE_GAP_PT) : 0;
         const middle = cfg.axisStyle === 'middle';
+        // 6.3.1: each name at the end of its axis (x right, y above) or beside its numbers (x below, y left), as the chart sets it.
+        const names = this.namePlaces();
+        const nameH = pt(LABEL_GAP_PT) + axisFs * 1.2;
+        const xEnd = this.hasAxisLabel(cfg.xLabel) && names.x === 'end' ? pt(LABEL_GAP_PT) + this.textWidth(String(cfg.xLabel), axisFs) + pt(EDGE_PT) : 0;
+        const xBeside = this.hasAxisLabel(cfg.xLabel) && names.x === 'beside' ? nameH : 0;
+        const yEnd = this.hasAxisLabel(cfg.yLabel) && names.y === 'end';
+        const yBeside = this.hasAxisLabel(cfg.yLabel) && names.y === 'beside' ? nameH : 0;
         const p: Padding = middle
             ? {
-                  left: TICK_LEN + pt(TICK_GAP_PT) + yTickW + pt(EDGE_PT),
-                  bottom: TICK_LEN + pt(TICK_GAP_PT) + tickFs * 1.1 + pt(EDGE_PT),
-                  right: Math.max(
-                      lastX / 2 + pt(EDGE_PT),
-                      this.hasAxisLabel(cfg.xLabel) ? pt(LABEL_GAP_PT) + this.textWidth(String(cfg.xLabel), axisFs) + pt(EDGE_PT) : pt(EDGE_PT) + 4
-                  ),
-                  top:
-                      (this.hasAxisLabel(cfg.yLabel) ? pt(LABEL_GAP_PT) + axisFs * 1.2 : tickFs * 0.6) + pt(EDGE_PT) + title,
+                  left: TICK_LEN + pt(TICK_GAP_PT) + yTickW + yBeside + pt(EDGE_PT),
+                  bottom: TICK_LEN + pt(TICK_GAP_PT) + tickFs * 1.1 + xBeside + pt(EDGE_PT),
+                  right: Math.max(lastX / 2 + pt(EDGE_PT), xEnd || pt(EDGE_PT) + 4),
+                  top: (yEnd ? nameH : tickFs * 0.6) + pt(EDGE_PT) + title,
               }
             : {
-                  left: TICK_LEN + pt(TICK_GAP_PT) + yTickW + (this.hasAxisLabel(cfg.yLabel) ? pt(LABEL_GAP_PT) + axisFs * 1.2 : 0) + pt(EDGE_PT),
-                  bottom: TICK_LEN + pt(TICK_GAP_PT) + tickFs * 1.1 + (this.hasAxisLabel(cfg.xLabel) ? pt(LABEL_GAP_PT) + axisFs * 1.2 : 0) + pt(EDGE_PT),
-                  right: Math.max(lastX / 2, TICK_LEN) + pt(EDGE_PT),
-                  top: tickFs * 0.6 + pt(EDGE_PT) + title,
+                  left: TICK_LEN + pt(TICK_GAP_PT) + yTickW + yBeside + pt(EDGE_PT),
+                  bottom: TICK_LEN + pt(TICK_GAP_PT) + tickFs * 1.1 + xBeside + pt(EDGE_PT),
+                  right: Math.max(Math.max(lastX / 2, TICK_LEN) + pt(EDGE_PT), xEnd),
+                  top: (yEnd ? Math.max(tickFs * 0.6, nameH) : tickFs * 0.6) + pt(EDGE_PT) + title,
               };
         // Very small canvases: shrink the paddings rather than the plot.
         const kx = Math.min(1, (MAX_PADDING_SHARE * this.width) / Math.max(1, p.left + p.right));
@@ -822,16 +825,18 @@ export class SVGRenderer {
             if (room < needY) p.left = Math.max(p.left, needY - room + edge);
         }
         // Names: beyond the end of an axis through 0 (as the middle axes of Classic have them), beside the numbers of an axis at an edge.
+        // 6.3.1: or where the chart puts them: beside the numbers of an axis through 0 is outside the plot, at its low edge.
+        const names = this.namePlaces();
         const nameH = pt(LABEL_GAP_PT) + axisFs * 1.2;
         if (this.hasAxisLabel(cfg.xLabel)) {
-            if (place.x === 'zero') p.right = Math.max(p.right, pt(LABEL_GAP_PT) + this.textWidth(String(cfg.xLabel), axisFs) + edge);
-            else if (place.x === 'low') p.bottom += nameH;
-            else p.top += nameH;
+            if (names.x === 'end') p.right = Math.max(p.right, pt(LABEL_GAP_PT) + this.textWidth(String(cfg.xLabel), axisFs) + edge);
+            else if (place.x === 'high') p.top += nameH;
+            else p.bottom += nameH;
         }
         if (this.hasAxisLabel(cfg.yLabel)) {
-            if (place.y === 'zero') p.top = Math.max(p.top, nameH + edge);
-            else if (place.y === 'low') p.left += nameH;
-            else p.right += nameH;
+            if (names.y === 'end') p.top = Math.max(p.top, nameH + edge);
+            else if (place.y === 'high') p.right += nameH;
+            else p.left += nameH;
         }
         p.top += title;
         const kx = Math.min(1, (MAX_PADDING_SHARE * this.width) / Math.max(1, p.left + p.right));
@@ -1020,10 +1025,15 @@ export class SVGRenderer {
         });
     }
 
-    /** 6.3: the y axis name is drawn turned: along a box or the left edge (Classic), along an axis at an edge (the clean look). */
+    /** 6.3: the y axis name is drawn turned: beside its numbers (6.3.1: wherever the chart puts it, src/look.ts namePlaces). */
     private yNameTurned(): boolean {
-        if (this.clean) return this.config.axisStyle === 'axes' || this.cleanPlaces().y !== 'zero';
-        return this.config.axisStyle !== 'middle';
+        return this.namePlaces().y === 'beside';
+    }
+
+    /** 6.3.1: where the axis names stand: the chart's own places, else Auto (src/look.ts namePlaces). */
+    private namePlaces(): { x: NamePlace; y: NamePlace } {
+        const cfg = this.config;
+        return namePlaces(this.clean, cfg.axisStyle, this.view, { x: cfg.xLabelPlace, y: cfg.yLabelPlace });
     }
 
     /** 6.3: the canvas less `INSIDE_EM` of a text of `fs`: where the chart's own labels stay. */
@@ -1775,13 +1785,18 @@ export class SVGRenderer {
             // 6.0 ML: each axis name says which it is, so the live canvas can write a script's frame(t) xlabel and ylabel into it.
             const label = (hAnchor: HAnchor, vAnchor: VAnchor, axis?: 'x' | 'y'): LabelOptions => ({ color: TEXT_NORMAL, fontSize: axisFs, hAnchor, vAnchor, weight: '500', attrs: axis ? { 'data-etz-axis-name': axis } : undefined });
             // 6.3: drawName keeps a name on the canvas, and draws one put in place by hand there.
-            if (cfg.axisStyle === 'middle') {
-                // Beyond the arrow tips, unrotated, like the export (xlabel anchor=west, ylabel anchor=south).
-                this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: right + gap, y: oy, h: 'start', v: 'middle', turned: false }, label('start', 'middle', 'x'));
-                this.drawName(g, 'y', String(cfg.yLabel ?? ''), { x: ox, y: top - gap, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'y'));
-            } else {
+            // Middle axes: beyond the arrow tips, unrotated, like the export (xlabel anchor=west, ylabel anchor=south). L axes and a
+            // box: below and left of the numbers, the y name turned. 6.3.1: or where the chart puts each (namePlaces); beside the
+            // numbers of middle axes is outside the plot too, where L axes have their names.
+            const names = this.namePlaces();
+            const middle = cfg.axisStyle === 'middle';
+            const xAxisY = middle ? oy : bottom;
+            const yAxisX = middle ? ox : left;
+            if (names.x === 'end') this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: right + gap, y: xAxisY, h: 'start', v: 'middle', turned: false }, label('start', 'middle', 'x'));
+            else this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: left + w / 2, y: bottom + TICK_LEN + tickGap + tickFs * 1.1 + gap, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
+            if (names.y === 'end') this.drawName(g, 'y', String(cfg.yLabel ?? ''), { x: yAxisX, y: top - gap, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'y'));
+            else {
                 const yTickW = yT.ticks.reduce((m, k) => Math.max(m, tickText(k).length * tickFs * CHAR_WIDTH_EM), 0);
-                this.drawName(g, 'x', String(cfg.xLabel ?? ''), { x: left + w / 2, y: bottom + TICK_LEN + tickGap + tickFs * 1.1 + gap, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
                 const cx = Math.max(axisFs * 0.6, left - TICK_LEN - tickGap - yTickW - gap - axisFs * 0.6);
                 this.drawName(g, 'y', String(cfg.yLabel ?? ''), { x: cx, y: top + h / 2, h: 'middle', v: 'middle', turned: true }, label('middle', 'middle', 'y'));
             }
@@ -1898,23 +1913,34 @@ export class SVGRenderer {
                 // 6.3: a name put in place by hand is drawn wherever the room is.
                 const xPlaced = !!placeAt(this.places, 'x axis name');
                 const yPlaced = !!placeAt(this.places, 'y axis name');
-                if (place.x === 'zero') {
+                // 6.3.1: or where the chart puts each name (namePlaces). Beside the numbers of an axis through 0 is outside the
+                // plot, at its low edge, clear of numbers that hang past that edge.
+                const names = this.namePlaces();
+                if (names.x === 'end') {
                     if (xPlaced || room(right + lgap + this.textWidth(xName, axisFs) <= this.width - 0.5)) this.drawName(g, 'x', xName, { x: right + lgap, y: oy, h: 'start', v: 'middle', turned: false }, label('start', 'middle', 'x'));
-                } else if (place.x === 'low') {
-                    const y = bottom + gap + fs * 1.1 + lgap;
-                    if (xPlaced || room(y + nameH <= this.height - 0.5)) this.drawName(g, 'x', xName, { x: left + w / 2, y, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
-                } else {
+                } else if (place.x === 'high') {
                     const y = top - gap - fs * 1.1 - lgap;
                     if (xPlaced || room(y - nameH >= 0.5)) this.drawName(g, 'x', xName, { x: left + w / 2, y, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'x'));
+                } else {
+                    // Clear of the x numbers under the axis and of a y number that hangs past the bottom edge (one at the bottom of the range).
+                    const yLow = yT.ticks.some((k) => Math.abs(this.sy(k.value) - bottom) < 0.5) ? bottom + fs * 0.55 : bottom;
+                    const y = Math.max(yLow, oy + gap + fs * 1.1) + lgap;
+                    if (xPlaced || room(y + nameH <= this.height - 0.5)) this.drawName(g, 'x', xName, { x: left + w / 2, y, h: 'middle', v: 'below', turned: false }, label('middle', 'below', 'x'));
                 }
-                if (place.y === 'zero') {
+                if (names.y === 'end') {
                     // 6.3: over an axis at the left (or right) edge of the plot, the name keeps on the canvas (drawName).
                     if (yPlaced || room(top - lgap - nameH >= 0.5)) this.drawName(g, 'y', yName, { x: ox, y: top - lgap, h: 'middle', v: 'above', turned: false }, label('middle', 'above', 'y'));
                 } else if (yName.trim()) {
                     const yTickW = yT.ticks.reduce((m, k) => Math.max(m, tickText(k).length * fs * CHAR_WIDTH_EM), 0);
-                    const reach = gap + yTickW + lgap + axisFs * 0.6;
-                    const cx = place.y === 'low' ? Math.max(axisFs * 0.6, left - reach) : Math.min(this.width - axisFs * 0.6, right + reach);
-                    if (yPlaced || room(place.y === 'low' ? left - reach >= axisFs * 0.6 - 0.5 : right + reach <= this.width - axisFs * 0.6 + 0.5)) {
+                    const half = axisFs * 0.6;
+                    // Clear of the y numbers and of an x number that hangs past the side (one at the end of the range).
+                    const hang = (at: number) => {
+                        const k = xT.ticks.find((t) => Math.abs(this.sx(t.value) - at) < 0.5);
+                        return k ? (tickText(k).length * fs * CHAR_WIDTH_EM) / 2 : 0;
+                    };
+                    const at = place.y === 'high' ? Math.max(right + hang(right), ox + gap + yTickW) + lgap + half : Math.min(left - hang(left), ox - gap - yTickW) - lgap - half;
+                    const cx = place.y === 'high' ? Math.min(this.width - half, at) : Math.max(half, at);
+                    if (yPlaced || room(place.y === 'high' ? at <= this.width - half + 0.5 : at >= half - 0.5)) {
                         this.drawName(g, 'y', yName, { x: cx, y: top + h / 2, h: 'middle', v: 'middle', turned: true }, label('middle', 'middle', 'y'));
                     }
                 }

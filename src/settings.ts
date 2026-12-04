@@ -15,8 +15,18 @@ import { exportsFrames, framesTikz } from './motion6/frames'; // 6.0 C
 import { FIT_Y, followY } from './notes6/yfit';
 import { pythonAxes, pythonView } from './python/scene'; // 6.0 P
 // 6.1 clean look
-import { AUTO, AxisLook, ChartLook, lookOf, resolveAxes, resolveLook, settleLook } from './look';
+import { AUTO, AxisLook, ChartLook, lookOf, namePlaceOf, resolveAxes, resolveLook, settleLook } from './look';
 import { PLACES_KEY, placesOf } from './places'; // 6.3
+
+/** 6.3.1: the chart's own places of the axis names, only those it sets. */
+function namePlaceFields(x: unknown, y: unknown): { xLabelPlace?: 'end' | 'beside'; yLabelPlace?: 'end' | 'beside' } {
+    const out: { xLabelPlace?: 'end' | 'beside'; yLabelPlace?: 'end' | 'beside' } = {};
+    const px = namePlaceOf(x);
+    const py = namePlaceOf(y);
+    if (px) out.xLabelPlace = px;
+    if (py) out.yLabelPlace = py;
+    return out;
+}
 
 /** 6.3: the labels put in place by hand as the renderer takes them: none, or `places`. */
 function placesField(v: unknown): { places?: Record<string, [number, number]> } {
@@ -469,6 +479,8 @@ export class SettingsManager {
             paperHeightCm: paper.h,
             // 6.3: labels put in place by hand (2D).
             ...(is3D ? {} : placesField(this.getValue(PLACES_KEY))),
+            // 6.3.1: where the axis names stand (absent: Auto).
+            ...namePlaceFields(this.getValue('axis_label_place_x'), this.getValue('axis_label_place_y')),
         };
     }
 

@@ -1,5 +1,5 @@
 import type { AxisNumbers, TickAxis } from './ticks';
-import type { AxisLook, ChartLook } from './look';
+import type { AxisLook, ChartLook, NamePlace } from './look';
 
 export type FillPattern =
     | 'solid'
@@ -995,6 +995,10 @@ export interface RendererConfig {
     // 6.3
     /** Labels put in place by hand (src/places.ts): the chart field `places`, by key (`title`, `label of P1`); absent: none. 2D only. */
     places?: Record<string, [number, number]>;
+    // 6.3.1
+    /** Where the x name stands (src/look.ts namePlaces): the chart fields axis_label_place_x and _y; absent: Auto. */
+    xLabelPlace?: NamePlace;
+    yLabelPlace?: NamePlace;
 }
 
 // 6.0 C
