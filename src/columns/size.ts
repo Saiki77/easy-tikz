@@ -28,6 +28,16 @@ export const MIN_TEXT_BESIDE = 240;
 /** Room between a column chart and its text (px). */
 export const COLUMN_GAP = 24;
 
+/**
+ * The setting Charts as columns from stored data: its own key, else the key it had before (textBeside, Text beside
+ * narrow charts), so a person who switched that off keeps it off; on when neither is stored.
+ */
+export function columnsSetting(stored: { chartColumns?: unknown; textBeside?: unknown } | null | undefined): boolean {
+    if (typeof stored?.chartColumns === 'boolean') return stored.chartColumns;
+    if (typeof stored?.textBeside === 'boolean') return stored.textBeside;
+    return true;
+}
+
 export type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w' | 's';
 export type Side = 'left' | 'center' | 'right';
 

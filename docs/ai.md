@@ -725,7 +725,7 @@ How a chart sits in its note. With the AI server, give `add_chart` or `update_ch
 
 ### Charts as columns
 
-A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the note's text after its block sits beside it (the setting **Text beside narrow charts**, on by default). For a chart beside text:
+A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the note's text after its block sits beside it (the setting **Charts as columns**, on by default; when the user switched it off, no chart is a column: an aligned chart only aligns, `%% column end %%` lines do nothing, and `list_charts` says so). For a chart beside text:
 
 1. Align it to a side: `set displayAlign = "right"` (or `"left"`). Without the line, or with `"center"`, it stands alone.
 2. Make it narrow: `set displayWidth = 350`. The tools take a note to be 700 px wide (Obsidian's readable line length), so a column chart is at most 460 px wide; 350 is half the note (`"width": "half"`). Without `displayWidth` a chart is as wide as its canvas, 760 px on the paper's longer side (a 10 x 10 cm chart is 760 px wide): it fills the note and stands alone, even when aligned.

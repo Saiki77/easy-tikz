@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { PLUGIN_ID, PORTS, SHOW_WINDOWS, defaultWorkDir, importTs, launch } from './lib/obsidian.mjs';
+import { connect } from './lib/cdp.mjs';
 
 const { values: args } = parseArgs({
     options: {
@@ -1904,7 +1905,7 @@ if (started) {
                     const text = Array.from(sizer.querySelectorAll(':scope > div.etz-col-text'));
                     const box = sizer.querySelector('.etz-inline-box');
                     const tick = box ? Array.from(box.querySelectorAll('svg text')).find((t) => /^\d/.test(t.textContent || '')) : null;
-                    return { host: !!host, hostHeight: host ? host.getBoundingClientRect().height : -1, text: text.length, narrow: text.length ? text[0].getBoundingClientRect().width : 0, full: sizer.getBoundingClientRect().width, tick: tick ? tick.getBoundingClientRect().height : 0, width: box ? box.getBoundingClientRect().width : 0 };
+                    return { host: !!host, hostHeight: host ? host.getBoundingClientRect().height : -1, text: text.length, narrow: text.length ? text[0].clientWidth : 0, full: sizer.getBoundingClientRect().width, tick: tick ? tick.getBoundingClientRect().height : 0, width: box ? box.getBoundingClientRect().width : 0 };
                 }, reading);
             await obs.waitFor(async () => (await layout()).text >= 1, { timeout: 5000, message: 'the column in Reading view' });
             const a = await layout();
@@ -1969,6 +1970,170 @@ if (started) {
             await obs.key('Escape');
             await obs.waitFor(async () => (await obs.readNote(note)).includes('text below:\nA row with $x^2$.\n```'), { timeout: 5000, message: 'the row written into the block' });
             return `Reading view: text ${Math.round(a.narrow)} of ${Math.round(a.full)} px; numbers ${a.tick.toFixed(1)} -> ${b.tick.toFixed(1)} px`;
+        });
+
+        // 6.3: the text beside a chart keeps the column's width in every state, also under a theme's rules for the
+        // note's blocks. Minimal's `.markdown-source-view.mod-cm6 .cm-embed-block:hover { border: 0 }` took the side
+        // border of a $$ formula while the pointer was on it (the formula moved under the chart), and its
+        // `margin-inline: auto !important` on Reading view's sections took their side margin. A stand-in for both rules
+        // is loaded after the plugin's styles, as a theme is.
+        await check('columns (6.3): a $$ formula, a table and a callout in a column keep its width when the pointer is on them, at rest and after it leaves, also under a theme that resets the border of hovered blocks and the margins of sections (Live Preview and Reading view)', async () => {
+            const note = 'Column blocks';
+            const block = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 11', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 340', '```'].join('\n');
+            const body = ['The speed at one moment is the derivative of the distance with respect to time:', '', '$$v(t) = \\frac{ds}{dt} = \\lim_{\\Delta t \\to 0} \\frac{\\Delta s}{\\Delta t}$$', '', '| t | s |', '|---|---|', '| 1 | 1 |', '', '> [!note] A callout', '> With $s(t) = t^2$ inside.', '', 'More text after the callout.', ''].join('\n');
+            await obs.writeNote(note, `The chart and the blocks beside it.\n\n${block}\n${body}`);
+            await obs.call(() => {
+                const style = document.head.createEl('style', { attr: { id: 'etz-smoke-theme' } });
+                style.textContent = '.markdown-source-view.mod-cm6 .cm-embed-block:hover { border: 0; } .markdown-preview-view.is-readable-line-width .markdown-preview-sizer > div { margin-inline: auto !important; }';
+            });
+            try {
+                await obs.openNote(note, { mode: 'live', cursor: 'start' });
+                // Each block widget beside the chart, with the right edge of its content and of the column's text.
+                const widgets = () =>
+                    obs.call(() => {
+                        const ed = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-editor');
+                        const line = ed.querySelector('.cm-content > .cm-line.etz-col-line');
+                        const text = line ? line.getBoundingClientRect().right - parseFloat(getComputedStyle(line).borderRightWidth) : null;
+                        const out = {};
+                        for (const [kind, sel] of [['math', '.math-block'], ['table', '.cm-table-widget'], ['callout', '.cm-callout']]) {
+                            const el = ed.querySelector(`.cm-content > ${sel}`);
+                            if (!el) continue;
+                            const inner = el.querySelector('mjx-math, table, .callout') || el;
+                            const r = inner.getBoundingClientRect();
+                            out[kind] = { column: el.classList.contains('etz-col-block'), right: Math.round(r.right), x: r.left + Math.min(r.width / 2, 40), y: r.top + Math.min(r.height / 2, 16), hover: el.matches(':hover') };
+                        }
+                        return { text: text === null ? null : Math.round(text), layer: ed.querySelectorAll('.etz-col-overlay .etz-inline').length, out };
+                    });
+                await obs.waitFor(async () => { const w = await widgets(); return w.layer === 1 && Object.values(w.out).filter((b) => b.column).length === 3; }, { timeout: 6000, message: 'the formula, the table and the callout in the column' });
+                const inside = (w, kind, state) => {
+                    const b = w.out[kind];
+                    assert(b && b.column, `Live Preview, ${state}: the ${kind} is not in the column: ${JSON.stringify(w)}`);
+                    assert(b.right <= w.text + 1, `Live Preview, ${state}: the ${kind} reaches ${b.right} px, past the column's text (${w.text} px)`);
+                };
+                const rest = await widgets();
+                for (const kind of ['math', 'table', 'callout']) inside(rest, kind, 'at rest');
+                for (const kind of ['math', 'table', 'callout']) {
+                    const at = (await widgets()).out[kind];
+                    await obs.mouse.move({ x: at.x - 60, y: at.y - 30 }, { steps: 2 });
+                    await obs.mouse.move({ x: at.x, y: at.y }, { steps: 4 });
+                    await obs.sleep(450);
+                    const hovered = await widgets();
+                    assert(hovered.out[kind].hover, `the pointer is not on the ${kind}`);
+                    inside(hovered, kind, 'with the pointer on it');
+                }
+                await obs.mouse.move({ x: 4, y: 4 }, { steps: 2 });
+                await obs.sleep(300);
+                for (const kind of ['math', 'table', 'callout']) inside(await widgets(), kind, 'after the pointer left');
+                // Reading view: the sections beside the chart, under the same stand-in.
+                await obs.openNote(note, { mode: 'reading' });
+                const reading = () =>
+                    obs.call(() => {
+                        const s = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .markdown-preview-sizer');
+                        const chart = s.querySelector('.etz-inline');
+                        const math = s.querySelector('mjx-container[display="true"] mjx-math');
+                        const sec = math ? math.closest('.markdown-preview-section > div') : null;
+                        const r = math ? math.getBoundingClientRect() : null;
+                        return { chart: chart ? Math.round(chart.getBoundingClientRect().left) : null, right: r ? Math.round(r.right) : null, x: r ? r.left + r.width / 2 : 0, y: r ? r.top + r.height / 2 : 0, column: !!sec && sec.classList.contains('etz-col-text') };
+                    });
+                await obs.waitFor(async () => (await reading()).column, { timeout: 5000, message: 'the formula in the column in Reading view' });
+                const r0 = await reading();
+                assert(r0.right < r0.chart, `Reading view: the formula reaches ${r0.right} px, under the chart at ${r0.chart} px`);
+                await obs.mouse.move({ x: r0.x, y: r0.y }, { steps: 4 });
+                await obs.sleep(450);
+                const r1 = await reading();
+                assert(r1.column && r1.right === r0.right, `Reading view, with the pointer on the formula: ${JSON.stringify(r1)} (was ${JSON.stringify(r0)})`);
+                await obs.mouse.move({ x: 4, y: 4 }, { steps: 2 });
+                return `Live Preview: formula ${rest.out.math.right}, table ${rest.out.table.right}, callout ${rest.out.callout.right} px within ${rest.text} px; Reading view: formula ${r0.right} px, chart from ${r0.chart} px`;
+            } finally {
+                await obs.call(() => document.getElementById('etz-smoke-theme')?.remove());
+            }
+        });
+
+        // 6.3: Charts as columns, the one switch for the column feature, by a real click in the settings window.
+        await check('setting (6.3): Charts as columns, switched off and on by a real click in the settings window, removes and restores the whole column feature at once (columns, column lines, end lines, the + of a centred chart and the + that adds a row; rows still show), and the settings search finds it by its aliases', async () => {
+            const note = 'Columns setting';
+            const para = (n) => `Paragraph ${n} beside the chart, long enough to wrap over two or three lines of the column next to it.`;
+            const aside = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 330', 'text below:', 'A row with $x^2$.', '```'].join('\n');
+            const alone = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 5', 'size 6 x 4', 'plot g(x) = x in blue', 'set displayWidth = 300', '```'].join('\n');
+            await obs.writeNote(note, `${aside}\n${para(1)}\n\n${para(2)}\n\n%% column end %%\n\n${para(3)}\n\n---\n\n${alone}\nAfter the centred chart.\n`);
+            await obs.openNote(note, { mode: 'live', cursor: 'end' });
+            const live = () =>
+                obs.call((id) => {
+                    const ed = document.querySelector('.workspace-leaf.mod-active .markdown-source-view .cm-editor');
+                    const add = ed.querySelector('.etz-rows-add');
+                    return {
+                        on: app.plugins.plugins[id].data.chartColumns,
+                        layer: ed.querySelectorAll('.etz-col-overlay .etz-inline').length,
+                        lines: ed.querySelectorAll('.cm-line.etz-col-line').length,
+                        end: ed.querySelectorAll('.cm-line.etz-col-end-line').length,
+                        rows: ed.querySelectorAll('.etz-row').length,
+                        add: !!add && getComputedStyle(add).display !== 'none',
+                        plus: ed.querySelectorAll('.etz-inline-stage.etz-col-addable').length,
+                    };
+                }, PLUGIN_ID);
+            await obs.waitFor(async () => { const l = await live(); return l.layer === 1 && l.lines >= 2 && l.plus === 1; }, { timeout: 6000, message: 'the column and the + of the centred chart' });
+            const on = await live();
+            assert(on.on === true && on.end === 1 && on.rows === 1 && on.add, `with the setting on: ${JSON.stringify(on)}`);
+            // The settings window is a page of its own (Obsidian 1.15): open the plugin's tab there and click the toggle.
+            await obs.call((id) => { app.setting.open(); app.setting.openTabById(id); }, PLUGIN_ID);
+            let win = null;
+            try {
+                win = await connect({ port, match: (t) => t.type === 'page' && /^Settings/.test(t.title || ''), timeout: 8000 });
+            } catch {
+                win = null;
+            }
+            assert(win, 'no settings window to click in');
+            try {
+                await win.send('Runtime.enable');
+                const toggle = () =>
+                    win.call((name) => {
+                        const item = Array.from(document.querySelectorAll('.setting-item')).find((s) => (s.querySelector('.setting-item-name')?.textContent || '').trim() === name);
+                        if (!item) return null;
+                        item.scrollIntoView({ block: 'center' });
+                        const box = item.querySelector('.checkbox-container');
+                        const b = box.getBoundingClientRect();
+                        return { x: b.left + b.width / 2, y: b.top + b.height / 2, on: box.classList.contains('is-enabled') };
+                    }, 'Charts as columns');
+                const click = async (p) => {
+                    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await win.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+                };
+                await obs.waitFor(async () => !!(await toggle()), { timeout: 5000, message: 'the setting Charts as columns in the settings window' });
+                const t0 = await toggle();
+                assert(t0.on, 'the toggle is off by default');
+                await click(t0);
+                await obs.waitFor(async () => { const l = await live(); return l.layer === 0 && l.lines === 0; }, { timeout: 4000, message: 'no column after the click' });
+                const off = await live();
+                assert(off.on === false && off.end === 0 && off.rows === 1 && !off.add && off.plus === 0, `with the setting off: ${JSON.stringify(off)}`);
+                // The settings search finds it by its aliases.
+                const found = [];
+                for (const q of ['side by side', 'rows', '段組み']) {
+                    const hits = await win.call((q) => {
+                        const input = document.querySelector('input[type="search"]');
+                        input.value = q;
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                        return new Promise((r) => setTimeout(() => r(Array.from(document.querySelectorAll('.setting-item-name')).map((n) => (n.textContent || '').trim())), 300));
+                    }, q);
+                    assert(hits.includes('Charts as columns'), `the search "${q}" does not find Charts as columns: ${hits.slice(0, 8).join(', ')}`);
+                    found.push(q);
+                }
+                await win.call(() => {
+                    const input = document.querySelector('input[type="search"]');
+                    input.value = '';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                });
+                await obs.sleep(300);
+                // Reading view, off: no section beside the chart.
+                await obs.openNote(note, { mode: 'reading' });
+                const text = await obs.call(() => document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view .etz-col-text, .workspace-leaf.mod-active .markdown-reading-view .etz-col-host').length);
+                assert(text === 0, `Reading view with the setting off has ${text} column parts`);
+                await obs.openNote(note, { mode: 'live', cursor: 'end' });
+                await click(await toggle());
+                await obs.waitFor(async () => { const l = await live(); return l.layer === 1 && l.lines >= 2 && l.plus === 1 && l.end === 1 && l.add; }, { timeout: 5000, message: 'the column again after the second click' });
+                return `on ${JSON.stringify(on)}; off ${JSON.stringify(off)}; search: ${found.join(', ')}`;
+            } finally {
+                win.close();
+                await obs.call(() => app.setting.close());
+            }
         });
 
         await check('dark theme: the editor opens and draws', async () => {

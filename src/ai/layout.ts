@@ -221,10 +221,14 @@ export function columnNotes(data: Data): string[] {
     return why ? [`not a column: ${why}`] : [];
 }
 
-/** Where a chart is in its note, for the summary: its block's prefix (a callout's `> `, an indent) and its column end line (1-based, 0: none). */
+/**
+ * Where a chart is in its note, for the summary: its block's prefix (a callout's `> `, an indent), its column end line
+ * (1-based, 0: none), and whether the user switched the setting Charts as columns off (no chart is a column then).
+ */
 export interface InNote {
     prefix: string;
     endLine: number;
+    off?: boolean;
 }
 
 /** One line on how the chart sits in the note: alignment, width, rows, column, column end. */
@@ -233,6 +237,12 @@ export function layoutSummary(data: Data, where?: InNote): string {
     const rows = rowsOf(data)?.length ?? 0;
     const parts = [p.align === 'center' ? 'centred' : `aligned ${p.align}`, p.width.own ? `own width ${p.width.px} px` : `width ${p.width.px} px`, rows === 1 ? '1 row' : `${rows || 'no'} rows`];
     const nested = !!where && where.prefix !== '';
+    if (where?.off) {
+        // The setting decides before the note's width does: the chart aligns, the text follows below it.
+        parts.push(p.align === 'center' || nested ? 'stands alone' : 'stands alone: the setting Charts as columns is off, so an aligned chart only aligns');
+        if (where.endLine > 0) parts.push(`%% column end %% at line ${where.endLine} (does nothing while Charts as columns is off)`);
+        return parts.join(', ');
+    }
     if (nested) parts.push('in a callout, quote or list: never a column');
     else if (p.align === 'center') parts.push('stands alone');
     else if (p.column) parts.push(`a column: ${p.room} px of text beside it in a ${NOTE_PX} px note`);

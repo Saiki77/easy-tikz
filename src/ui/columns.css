@@ -287,30 +287,39 @@ button.etz-col-plus-right::before {
     right: auto;
 }
 
+/* The text beside a chart is narrowed by a transparent border on the chart's side, never by a margin or a
+   width: themes set those with the important flag (Minimal: margin-inline auto, important, and a width on every
+   block of the note, which would centre a narrowed block across the whole note). The selectors weigh five or six classes,
+   so a theme's rule for blocks in a state cannot take the border away: Minimal's
+   `.markdown-source-view.mod-cm6 .cm-embed-block:hover { border: 0 }` (four classes, loaded after the plugin)
+   moved a $$ formula in a column under the chart while the pointer was on it. */
+
 /* Reading view: the sections beside the chart. */
-.markdown-preview-section > div.etz-col-text.etz-col-right {
-    margin-inline-end: var(--etz-col-side, 0px);
+.markdown-preview-view .markdown-preview-section > div.etz-col-text.etz-col-text.etz-col-right {
+    border-inline-end: var(--etz-col-side, 0px) solid transparent;
+    background-clip: padding-box;
 }
 
-.markdown-preview-section > div.etz-col-text.etz-col-left {
-    margin-inline-start: var(--etz-col-side, 0px);
+.markdown-preview-view .markdown-preview-section > div.etz-col-text.etz-col-text.etz-col-left {
+    border-inline-start: var(--etz-col-side, 0px) solid transparent;
+    background-clip: padding-box;
 }
 
 .markdown-preview-section > div.etz-col-text.etz-col-last {
     padding-bottom: var(--etz-col-pad, 0px);
 }
 
-/* Live Preview: the lines beside the chart get a transparent border on the chart's side (Obsidian fixes the
-   margins of the editor's lines, and list lines carry their own indent), and a spacer fills the column down to
-   the chart's bottom when its text is shorter. */
-.markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-line-right,
-.markdown-source-view.mod-cm6 .cm-content > .etz-col-block-right {
+/* Live Preview: the lines beside the chart get the border through line decorations, the block widgets in the
+   column (a $$ formula, a table, a callout) as classes on their element (src/columns/live.ts), and a spacer
+   fills the column down to the chart's bottom when its text is shorter. */
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-line-right,
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .etz-col-block.etz-col-block-right {
     border-inline-end: var(--etz-col-side, 0px) solid transparent;
     background-clip: padding-box;
 }
 
-.markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-line-left,
-.markdown-source-view.mod-cm6 .cm-content > .etz-col-block-left {
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-line-left,
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .etz-col-block.etz-col-block-left {
     border-inline-start: var(--etz-col-side, 0px) solid transparent;
     background-clip: padding-box;
 }
