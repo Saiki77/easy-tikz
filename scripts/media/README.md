@@ -66,7 +66,7 @@ node scripts/media/lib/example.mjs       # tour of the toolkit: 4 pictures and a
 node scripts/media/lib/example.mjs --out ~/Desktop/etz-example
 
 npm run media:guides                     # docs/guides/*.md and their screenshots, about 2 minutes
-node scripts/media/release-shots.mjs --out /tmp/shots   # the pictures of a release (6.3): README WebPs and the What's new popup's 1280 x 720 WebPs, to look at before copying
+node scripts/media/release-shots.mjs --out /tmp/shots   # the pictures of a release (6.3): README WebPs and the What's new popup's 2560 x 1440 WebPs (captured at 3x, --scale), to look at before copying
 
 npm run media:brand                      # brand kit: fonts.css, its tests, specimen.png, the proofs (to <tmp>/easy-tikz-media/brand)
 npm run media:brand -- --out /tmp/brand --only hero

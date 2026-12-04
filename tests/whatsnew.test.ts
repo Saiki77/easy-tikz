@@ -493,7 +493,7 @@ function webpSize(bytes: Buffer): { width: number; height: number } | null {
     return null;
 }
 
-test('whats new: the pictures of 6.3 are small 16:9 WebPs inside main.js, one per picture slide', () => {
+test('whats new: the pictures of 6.3 are sharp 16:9 WebPs inside main.js, one per picture slide', () => {
     const root = process.cwd();
     const modal = fs.readFileSync(path.join(root, 'src', 'ui', 'whatsNewModal.ts'), 'utf8');
     const pictures = WHATS_NEW_SLIDES.filter((x) => x.picture).map((x) => x.picture as string);
@@ -501,8 +501,9 @@ test('whats new: the pictures of 6.3 are small 16:9 WebPs inside main.js, one pe
     for (const file of pictures) {
         assert.ok(/^whatsnew-[a-z-]+\.webp$/.test(file), file);
         const bytes = fs.readFileSync(path.join(root, 'src', 'ui', 'assets', file));
-        assert.deepEqual(webpSize(bytes), { width: 1280, height: 720 }, `${file}: 1280 x 720`);
-        assert.ok(bytes.length >= 8 * 1024 && bytes.length <= 45 * 1024, `${file} is ${bytes.length} bytes (about 15 to 40 KB)`);
+        // Larger than a Retina screen draws the popup's stage (at most 1848 x 1038 device px): only ever made smaller.
+        assert.deepEqual(webpSize(bytes), { width: 2560, height: 1440 }, `${file}: 2560 x 1440`);
+        assert.ok(bytes.length >= 40 * 1024 && bytes.length <= 250 * 1024, `${file} is ${bytes.length} bytes (about 60 to 250 KB)`);
         // Imported from src/ui/assets and listed under its file name, so the popup finds it.
         const name = new RegExp(`^import (\\w+) from '\\./assets/${file.replace(/\./g, '\\.')}';$`, 'm').exec(modal);
         assert.ok(name, `the popup does not import ${file}`);
