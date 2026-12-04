@@ -199,7 +199,7 @@ test('whats new: twelve slides, newest first: the five of 6.3, then the seven of
         'Every idea deserves a picture',
     ]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.label), [
-        'In your notes',
+        'Setting: Charts as columns',
         'Drag an edge or a corner',
         'Drag a curve',
         'In the editor',

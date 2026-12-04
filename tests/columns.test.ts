@@ -18,6 +18,7 @@ import { ROWS_KEY, rowLines, safeRow, splitRows } from '../src/text/rows';
 import { COLUMN_END, autoCount, blocksFrom, columnText, endAfterDrop, placeColumnEnd } from '../src/columns/text';
 import { SizeStart, canvasOf, columnFits, columnsSetting, handleShown, keyStep, previewFor, resized, sizePatch } from '../src/columns/size';
 import { DEFAULT_PLUGIN_DATA } from '../src/templates';
+import { HANDLE_OUT, PLUS_OUT, PLUS_SIZE, clipMarginPx, handlesIn, plusPlace } from '../src/columns/edges';
 
 type Data = Record<string, unknown>;
 
@@ -335,18 +336,49 @@ test('size: a chart is a column when aligned to a side with 240 px of text besid
 
 // ---------------------------------------------------------------- setting
 
-test('setting: Charts as columns is on by default and keeps what Text beside narrow charts was', () => {
-    assert.equal(DEFAULT_PLUGIN_DATA.chartColumns, true);
+test('setting: Charts as columns is off by default and on only when the person switched it on (6.3.1)', () => {
+    assert.equal(DEFAULT_PLUGIN_DATA.chartColumns, false);
     assert.ok(!('textBeside' in DEFAULT_PLUGIN_DATA), 'the old key is gone from the defaults');
     // A new install, or data from before 6.3.
-    assert.equal(columnsSetting(null), true);
-    assert.equal(columnsSetting(undefined), true);
-    assert.equal(columnsSetting({}), true);
-    // A person who switched Text beside narrow charts off keeps it off, and on stays on.
-    assert.equal(columnsSetting({ textBeside: false }), false);
-    assert.equal(columnsSetting({ textBeside: true }), true);
-    // The new key wins over the old one; anything but a boolean counts as not stored.
-    assert.equal(columnsSetting({ chartColumns: true, textBeside: false }), true);
-    assert.equal(columnsSetting({ chartColumns: false, textBeside: true }), false);
-    assert.equal(columnsSetting({ chartColumns: 'no', textBeside: 'no' }), true);
+    assert.equal(columnsSetting(null), false);
+    assert.equal(columnsSetting(undefined), false);
+    assert.equal(columnsSetting({}), false);
+    // 6.3.0 saved its default (on) with every other setting: no choice, so off.
+    assert.equal(columnsSetting({ chartColumns: true }), false);
+    // Builds before 6.3.0 had textBeside: no choice either.
+    assert.equal(columnsSetting({ textBeside: true } as { chartColumns?: unknown }), false);
+    // Switched on with the toggle (6.3.1 marks it): on. Switched off: off.
+    assert.equal(columnsSetting({ chartColumns: true, columnsChosen: true }), true);
+    assert.equal(columnsSetting({ chartColumns: false, columnsChosen: true }), false);
+    // Anything but true counts as off.
+    assert.equal(columnsSetting({ chartColumns: 'yes', columnsChosen: true }), false);
+});
+
+// ------------------------------------------------------------------ edges
+
+test('edges (6.3.1): the + and the handles stay whole where little room is left beside a chart', () => {
+    // Room enough: the + at its place outside the edge.
+    assert.deepEqual(plusPlace(Infinity), { side: 'out', offset: PLUS_OUT });
+    assert.deepEqual(plusPlace(PLUS_OUT + 2), { side: 'out', offset: PLUS_OUT });
+    assert.deepEqual(plusPlace(300), { side: 'out', offset: PLUS_OUT });
+    // Less room: nearer the chart, always whole and with a gap of 4 px to the edge.
+    for (const room of [PLUS_SIZE + 6, 30, 32, 39.5]) {
+        const p = plusPlace(room);
+        assert.equal(p.side, 'out', `room ${room}`);
+        if (p.side !== 'out') continue;
+        assert.ok(p.offset <= room, `whole at room ${room}`);
+        assert.ok(p.offset - PLUS_SIZE >= 4, `gap at room ${room}`);
+    }
+    // No room: inside the edge.
+    for (const room of [PLUS_SIZE + 5, 10, 0, -20, NaN]) assert.deepEqual(plusPlace(room), { side: 'in' }, `room ${room}`);
+    // Handles move in only when they would be cut.
+    assert.equal(handlesIn(HANDLE_OUT), false);
+    assert.equal(handlesIn(Infinity), false);
+    assert.equal(handlesIn(HANDLE_OUT - 1), true);
+    assert.equal(handlesIn(0), true);
+    // The computed overflow-clip-margin.
+    assert.equal(clipMarginPx('40px'), 40);
+    assert.equal(clipMarginPx('content-box 12.5px'), 12.5);
+    assert.equal(clipMarginPx('0px'), 0);
+    assert.equal(clipMarginPx(''), 0);
 });

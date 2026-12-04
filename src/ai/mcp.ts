@@ -66,7 +66,7 @@ export interface ChartHost {
     blockFormat?(): 'text' | 'json';
     /** 6.3: the fence languages of chart blocks, which end a column (the user's setting); easy-tikz when left out. */
     chartTags?(): ReadonlySet<string>;
-    /** 6.3: the setting Charts as columns (on when left out): off, no chart is a column and end lines do nothing. */
+    /** 6.3: the setting Charts as columns (on when left out; 6.3.1: off by default in the plugin): off, no chart is a column and end lines do nothing. */
     columnsOn?(): boolean;
     /**
      * Tell the user what an AI app changed: `message` is a whole sentence in

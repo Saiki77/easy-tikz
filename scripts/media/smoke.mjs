@@ -1890,6 +1890,38 @@ if (started) {
             );
         });
 
+        // 6.3.1: Charts as columns is off by default, also after an update from 6.3.0 (which saved its default, on, as
+        // if chosen); switched on with the toggle it stays on after a reload. The column checks below run with it on.
+        await check('setting (6.3.1): Charts as columns is off for a new install and after an update from 6.3.0 (an aligned chart only aligns, no + beside a centred one), and on once switched on, also after a reload', async () => {
+            const note = 'Columns default';
+            const block = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 330', '```'].join('\n');
+            await obs.writeNote(note, `${block}\nParagraph beside the chart, long enough to wrap over two or three lines of a column next to it.\n\nMore text.\n`);
+            const state = () => obs.call((id) => ({ on: app.plugins.plugins[id].data.chartColumns, chosen: app.plugins.plugins[id].data.columnsChosen === true, columnsOn: app.plugins.plugins[id].columnsOn() }), PLUGIN_ID);
+            const reload = async () => {
+                await obs.call(async (id) => { await app.plugins.disablePlugin(id); await app.plugins.enablePlugin(id); }, PLUGIN_ID);
+                await obs.waitFor(() => obs.call((id) => !!app.plugins.plugins[id]?.data, PLUGIN_ID), { timeout: 8000, message: 'the plugin loaded again' });
+            };
+            const fresh = await state();
+            assert(fresh.on === false && !fresh.columnsOn, `a new install: ${JSON.stringify(fresh)}`);
+            await obs.openNote(note, { mode: 'reading' });
+            await obs.sleep(600);
+            const parts = () => obs.call(() => document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view .etz-col-text, .workspace-leaf.mod-active .markdown-reading-view .etz-col-host, .workspace-leaf.mod-active .etz-inline-stage.etz-col-addable').length);
+            assert((await parts()) === 0, 'Reading view of a new install has column parts');
+            // Data saved by 6.3.0: chartColumns true with no choice.
+            await obs.call(async (id) => { const p = app.plugins.plugins[id]; const d = { ...p.data, chartColumns: true }; delete d.columnsChosen; await p.saveData(d); }, PLUGIN_ID);
+            await reload();
+            const updated = await state();
+            assert(updated.on === false && !updated.columnsOn, `after an update from 6.3.0: ${JSON.stringify(updated)}`);
+            // Switched on as the toggle does (the real click is in the setting check further down), then reloaded.
+            await obs.call(async (id) => { const p = app.plugins.plugins[id]; p.data.chartColumns = true; p.data.columnsChosen = true; p.relayColumns(); await p.saveData(p.data); }, PLUGIN_ID);
+            await reload();
+            const chosen = await state();
+            assert(chosen.on === true && chosen.chosen && chosen.columnsOn, `switched on and reloaded: ${JSON.stringify(chosen)}`);
+            await obs.openNote(note, { mode: 'reading' });
+            await obs.waitFor(async () => (await parts()) >= 1, { timeout: 5000, message: 'the column once switched on' });
+            return `new ${JSON.stringify(fresh)}; from 6.3.0 ${JSON.stringify(updated)}; chosen ${JSON.stringify(chosen)}`;
+        });
+
         // 6.3: resize like a pane, charts as columns, rows under a chart, through real pointer input.
         await check('columns (6.3): a chart aligned right is a column in Reading view and Live Preview; a drag on its left edge writes size, previewSize and the width once and keeps the letters\' size; the grip of the automatic end writes the end line, a double-click on its handle removes it; a row added with + is written as text below:', async () => {
             const note = 'Columns';
@@ -2099,7 +2131,7 @@ if (started) {
                 };
                 await obs.waitFor(async () => !!(await toggle()), { timeout: 5000, message: 'the setting Charts as columns in the settings window' });
                 const t0 = await toggle();
-                assert(t0.on, 'the toggle is off by default');
+                assert(t0.on, 'the toggle shows on (switched on in the 6.3.1 check above)');
                 await click(t0);
                 await obs.waitFor(async () => { const l = await live(); return l.layer === 0 && l.lines === 0; }, { timeout: 4000, message: 'no column after the click' });
                 const off = await live();

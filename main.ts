@@ -62,6 +62,7 @@ import { ChartRows } from './src/columns/rowsView';
 import { ColumnChart, ReadingColumns, columnCharts, readingColumnsFor } from './src/columns/reading';
 import { Handle, MIN_TEXT_BESIDE, SizeNow, SizeStart, canvasOf, columnFits, columnsSetting, isCorner, sizePatch } from './src/columns/size';
 import { placeColumnEnd } from './src/columns/text';
+import { clipEdges, handlesIn, plusPlace } from './src/columns/edges';
 import { liveColumns } from './src/columns/live';
 import { ROWS_KEY, rowsOf } from './src/text/rows';
 
@@ -387,8 +388,10 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
             formulaRecognition: recognitionSetting(stored?.formulaRecognition), // 6.2
             chartColumns: columnsSetting(stored), // 6.3
         };
-        // 6.3: Text beside narrow charts (textBeside) became Charts as columns; its value lives on in chartColumns.
+        // 6.3: Text beside narrow charts (textBeside, a key of builds before 6.3.0) became Charts as columns.
         delete (this.data as { textBeside?: unknown }).textBeside;
+        // 6.3.1: Charts as columns is off by default; the stored value of 6.3.0, its default, is no choice.
+        if (!this.data.chartColumns) delete this.data.columnsChosen;
         // The interface in the reader's language (src/i18n): Obsidian's, unless the setting fixes one. Set before
         // anything is built, so every text the plugin makes from here on is in it.
         setLanguage(resolveLanguage(this.data.interfaceLanguage, getLanguage()));
@@ -1199,7 +1202,7 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
 
     /** 6.3: the setting Charts as columns (the whole column feature). */
     columnsOn(): boolean {
-        return this.data.chartColumns !== false;
+        return this.data.chartColumns === true;
     }
 
     /**
@@ -2393,6 +2396,27 @@ class InlineChart {
         plus('left');
         plus('right');
         this.syncPlus();
+        // 6.3.1: the + and the handles show when the pointer or the focus comes to the chart: they stay whole there.
+        this.stage.addEventListener('pointerenter', () => this.fitEdges());
+        this.stage.addEventListener('focusin', () => this.fitEdges());
+    }
+
+    /**
+     * 6.3.1: where the note leaves too little room beside the chart (a narrow
+     * pane, a chart as wide as the text), the + of that side moves nearer the
+     * chart or inside its edge and the handles move in, so nothing is cut.
+     */
+    private fitEdges() {
+        const box = this.stage.getBoundingClientRect();
+        if (!box.width) return;
+        const clip = clipEdges(this.stage);
+        for (const side of ['left', 'right'] as const) {
+            const room = side === 'left' ? box.left - clip.left : clip.right - box.right;
+            const place = plusPlace(room);
+            this.stage.toggleClass(`etz-plus-in-${side}`, place.side === 'in');
+            this.stage.setCssProps({ [`--etz-plus-out-${side}`]: place.side === 'out' ? `${place.offset}px` : '' });
+            this.stage.toggleClass(`etz-handles-in-${side}`, handlesIn(room));
+        }
     }
 
     /** The chart's alignment as shown. */
@@ -2701,7 +2725,7 @@ class EasyTikzSettingTab extends PluginSettingTab {
                         name: t('plugin.settings.chartColumns.name'),
                         desc: t('plugin.settings.chartColumns.desc'),
                         aliases: ['columns', 'column', 'charts as columns', 'side by side', 'text beside', 'beside', 'rows', 'row', 'text below', 'add row', 'column end', 'wrap text', 'text wrap', 'float', 'layout', '段組み', '段', '列', 'グラフを段に', '横に並べる', '本文を横に', '回り込み', '行', '下の行', '行を追加', '段の終わり'],
-                        control: { type: 'toggle', key: 'chartColumns', defaultValue: true },
+                        control: { type: 'toggle', key: 'chartColumns', defaultValue: false },
                     },
                     {
                         name: t('notes6.settings.noteDrag.name'),
@@ -3042,6 +3066,7 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 break;
             case 'chartColumns': // 6.3
                 this.plugin.data.chartColumns = Boolean(value);
+                this.plugin.data.columnsChosen = true; // 6.3.1: a choice, kept over the default (columnsSetting)
                 this.plugin.relayColumns();
                 break;
             case 'chartWordsWrite':

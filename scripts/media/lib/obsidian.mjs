@@ -158,7 +158,10 @@ function newestAsar() {
  * profile. In the THROWAWAY test profile that file is a one-file asar whose
  * main.js changes the window functions of this one process (show without
  * focus, with opacity 0 and click-through; focus and moveTop do nothing;
- * app.focus does nothing; no Dock icon), then starts the real app file,
+ * app.focus does nothing; no Dock icon; on macOS the activation policy
+ * 'prohibited', so the app cannot become the front app even when macOS
+ * activates "Obsidian" by name, and an activation all the same hides and
+ * shows it again without activating), then starts the real app file,
  * which lives in userdata/app/ (Obsidian's loader does not look in
  * subfolders). Obsidian itself and the user's profile stay as they are.
  * launch({ opaque: true }) keeps the quiet windows opaque (ETZ_QUIET_OPAQUE
@@ -201,6 +204,20 @@ app.focus = function () {};
 app.on('browser-window-created', (_e, w) => quiet(w));
 app.whenReady().then(() => {
     if (app.dock) app.dock.hide();
+    // Never the front app, also when macOS activates "Obsidian" by name (the person's own Obsidian has the same app id):
+    // a prohibited app cannot be activated, so the activation goes to the person's Obsidian.
+    if (process.platform === 'darwin' && process.env.ETZ_QUIET_POLICY !== 'accessory') {
+        try {
+            app.setActivationPolicy('prohibited');
+        } catch (e) {}
+    }
+});
+// Activated all the same: give the front back at once (hide, then show the windows again without activating).
+app.on('did-become-active', () => {
+    try {
+        app.hide();
+        setTimeout(() => app.show(), 30);
+    } catch (e) {}
 });
 const REAL = ${JSON.stringify(real)};
 module.exports = function (_asarPath, updateEvents) {
