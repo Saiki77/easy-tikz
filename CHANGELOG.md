@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [6.3.0] - 2026-12-03
+## [6.3.0] - 2026-12-04
 
 Charts you shape right in the note: resize them like a pane, put text beside them, write under them, drag their curves, move their labels, and mark the critical points of surfaces.
 
