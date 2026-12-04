@@ -303,6 +303,8 @@ function allowed(key: string): string {
         axis_names: ['always', 'named', 'auto'],
         axis_numbers: ['small', 'large', 'auto'],
         covered_numbers: ['hide', 'show', 'auto'], // 6.2.2: auto, the setting Covered numbers decides
+        axis_label_place_x: ['end', 'beside', 'auto'], // 6.3.1: auto, the axes decide
+        axis_label_place_y: ['end', 'beside', 'auto'],
         coordinateSystem: ['cartesian', 'polar'],
         fillPattern: ['solid', 'horizontal', 'vertical', 'crosshatch', 'dots', 'north-east', 'north-west'],
         outline: ['none', 'solid', 'dashed'],

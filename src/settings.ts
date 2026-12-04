@@ -119,6 +119,10 @@ function defaultValues(): Record<string, unknown> {
         // 6.2.2: what the clean look does with a number a curve covers: 'hide' (`hide covered numbers`) or 'show'
         // (`keep all numbers`), else ('auto') the setting Covered numbers (Hide by default).
         covered_numbers: AUTO,
+        // 6.3.1: where the x and y names stand: 'end' (at the end of the axis) or 'beside' (beside its numbers, outside the plot):
+        // `x axis name at the end`, `x axis name below`, `y axis name beside`; else ('auto') as the axes put them (src/look.ts namePlaces).
+        axis_label_place_x: AUTO,
+        axis_label_place_y: AUTO,
         // Polar treats function expressions as r(theta).
         coordinateSystem: 'cartesian',
         // Separate axis labels for polar mode so toggling Cartesian <-> Polar

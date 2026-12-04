@@ -905,6 +905,9 @@ const AXIS_FLAGS_OF: Record<string, Record<string, string>> = {
     axis_names: { always: 'with axis names', named: 'no axis letters' },
     axis_numbers: { small: 'small numbers', large: 'large numbers' },
     covered_numbers: { show: 'keep all numbers', hide: 'hide covered numbers' },
+    // 6.3.1: where the x and y names stand (\axis[x axis name below, y axis name at the end]).
+    axis_label_place_x: { end: 'x axis name at the end', beside: 'x axis name below' },
+    axis_label_place_y: { end: 'y axis name at the end', beside: 'y axis name beside' },
 };
 const AXIS_LOOK_FLAGS = new Set(Object.values(AXIS_FLAGS_OF).flatMap((w) => Object.values(w)));
 
@@ -1563,7 +1566,7 @@ function verbFor(list: ObjectList, item: Data | undefined): string | null {
 }
 
 /** A line that starts a chart line in words (show, axes, title, set, x numbers, ...). */
-const CHART_LINE = /^(?:(?:view|show|axes|no|with|grid|size|equal|polar|3d|cube|box|snippet|frames|turning|variables|set|title|xlabel|ylabel|zlabel)(?![A-Za-z0-9_(])|[xyz]\s+numbers\b|(?:thin|thick)\s+axes\s*$|(?:small|large)\s+numbers\s*$|(?:keep\s+all|hide\s+covered)\s+numbers\s*$)/i; // frames: 6.0 C, turning: 6.0 F4, thick axes and small numbers: 6.2.1, keep all numbers: 6.2.2
+const CHART_LINE = /^(?:(?:view|show|axes|no|with|grid|size|equal|polar|3d|cube|box|snippet|frames|turning|variables|set|title|xlabel|ylabel|zlabel)(?![A-Za-z0-9_(])|[xyz]\s+numbers\b|(?:thin|thick)\s+axes\s*$|(?:small|large)\s+numbers\s*$|(?:keep\s+all|hide\s+covered)\s+numbers\s*$|[xy]\s+axis\s+name\b)/i; // frames: 6.0 C, turning: 6.0 F4, thick axes and small numbers: 6.2.1, keep all numbers: 6.2.2, x axis name below: 6.3.1
 
 const listItems = (v: unknown): Data[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)) as Data[]) : []);
 

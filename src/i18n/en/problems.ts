@@ -172,6 +172,7 @@ export const problems = {
     'problems.text.didYouMean': 'did you mean "{phrase}"?',
     'problems.text.gridTakes': 'grid takes nothing, major, minor, fine or an opacity: grid opacity 0.3',
     'problems.text.numbersTakes': 'Write {axis} numbers every 0.5, {axis} numbers at 1, 3 or {axis} numbers off.',
+    'problems.text.namePlaceTakes': 'Write {axis} axis name at the end or {axis} axis name {beside}.',
     'problems.text.sizeTakes': 'size takes width x height in cm, such as size 12 x 6',
     // 6.3: labels put in place by hand
     'problems.text.placeTakes': 'Write place the title at (2.5, 27): the title, the x axis name, the y axis name, the legend, the label of P1 or label 2 of P1, and two numbers.',

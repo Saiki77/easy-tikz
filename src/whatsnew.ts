@@ -28,7 +28,7 @@ import type { Parameter } from './types';
 import { MessageKey, t } from './i18n';
 
 /** Version of the popup's content. Raise it when the popup says something new (and give the new slides this `since`). */
-export const WHATS_NEW_VERSION = '6.3.0';
+export const WHATS_NEW_VERSION = '6.3.1';
 
 /**
  * Compare two version strings numerically, part by part ('4.10.0' > '4.9.1',
@@ -256,8 +256,25 @@ export const WHATS_NEW_LABELS_CHART = [
     'plot $h(x) = 1.2x - 0.15x^2$ in teal, thick, from x = 0 to 8, with its extrema',
 ].join('\n');
 
+/**
+ * 6.3.1, axis name places: a capacitor charging, y from 0 and x from 0, so
+ * both axes lie at the edges of the plot through 0 and would have their names
+ * at their ends; the two lines put the x name under the numbers and turn the
+ * y name beside them.
+ */
+export const WHATS_NEW_AXIS_NAMES_CHART = [
+    'show x from 0 to 10 and y from 0 to 6',
+    'size 16 x 9',
+    'title "Charging a capacitor"',
+    'xlabel Time $t$ in s',
+    'ylabel Voltage $U$ in V',
+    'x axis name below',
+    'y axis name beside',
+    'plot $U(x) = 5(1 - e^{-x/2})$ in teal, thick',
+].join('\n');
+
 /** What a slide of the popup shows (src/ui/whatsNewModal.ts draws each). */
-export type WhatsNewSlideId = 'columns' | 'resize' | 'noteDrag' | 'labels' | 'extrema' | 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
+export type WhatsNewSlideId = 'axisNames' | 'columns' | 'resize' | 'noteDrag' | 'labels' | 'extrema' | 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
 
 /**
  * One slide of the popup: a feature, shown on a 16:9 stage (its live chart,
@@ -336,15 +353,18 @@ function keys(id: WhatsNewSlideId, withLabel = true, withAlt = false): Pick<Slid
 }
 
 /**
- * The slides, newest first: the five of 6.3 (charts as columns, resize like
- * a pane, drag charts in notes, labels and sliders, extrema of surfaces),
+ * The slides, newest first: the two of 6.3.1 (axis name places, and charts
+ * as columns, now a setting that is off by default), the four of 6.3 (resize
+ * like a pane, drag charts in notes, labels and sliders, extrema of surfaces),
  * then the seven of 6.0 (fields that flow, chaos in 3D, machine learning,
  * steps, fractals, asking a chart, and the film). Back, Next, the dots and
  * the arrow keys move between them; the header's "Watch the film" jumps to
  * the film when it is shown.
  */
 export const WHATS_NEW_SLIDES: WhatsNewSlide[] = [
-    slide({ id: 'columns', since: '6.3.0', ...keys('columns', true, true), picture: 'whatsnew-columns.webp' }),
+    slide({ id: 'axisNames', since: '6.3.1', ...keys('axisNames'), chart: WHATS_NEW_AXIS_NAMES_CHART }),
+    // 6.3.1: the column feature became a setting that is off by default, so the slide shows again for updates from 6.3.0.
+    slide({ id: 'columns', since: '6.3.1', ...keys('columns', true, true), picture: 'whatsnew-columns.webp' }),
     slide({ id: 'resize', since: '6.3.0', ...keys('resize', true, true), picture: 'whatsnew-resize.webp' }),
     slide({ id: 'noteDrag', since: '6.3.0', ...keys('noteDrag', true, true), picture: 'whatsnew-note-drag.webp' }),
     slide({ id: 'labels', since: '6.3.0', ...keys('labels', true, true), picture: 'whatsnew-labels.webp', chart: WHATS_NEW_LABELS_CHART }),
@@ -388,12 +408,14 @@ export function shortVersion(version: string): string {
  */
 export function whatsNewHeading(shown: readonly WhatsNewSlide[]): { before: string; version: string; after: string } {
     const releases = new Set(shown.map((x) => x.since));
-    if (shown.length === WHATS_NEW_SLIDES.length || releases.size !== 1) {
+    // 6.3.1: the slides of one minor version and its patches (6.3.0 and 6.3.1) are "What's new in 6.3".
+    const minors = new Set(shown.map((x) => x.since.split('.').slice(0, 2).join('.')));
+    if (shown.length === WHATS_NEW_SLIDES.length || minors.size !== 1) {
         const words = WHATS_NEW_TITLE.split(' ');
         const version = words.pop() || '';
         return { before: words.join(' ') + ' ', version, after: '' };
     }
-    const version = shortVersion(shown[0].since);
+    const version = releases.size === 1 ? shortVersion(shown[0].since) : [...minors][0];
     // The message without values keeps its {version} place: split around it.
     const message = t('panels.whatsNew.titleIn');
     const at = message.indexOf('{version}');

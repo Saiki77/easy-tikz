@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.1] - 2026-12-04
+
+Axis names where you want them, columns as a choice, and the controls of a chart no longer cut off.
+
+### Added
+
+- **Axis name places.** Each axis name stands at the end of its axis or beside its numbers. `x axis name below` puts the x name centred under the numbers, `x axis name at the end` right of the axis; `y axis name beside` turns the y name at the left of the numbers, `y axis name at the end` stands it upright above the axis. Without a line the axes decide, as before: an axis through 0 has its name at its end (so a bar chart whose y range starts at 0 had its x name beside the arrow end), an axis at an edge beside its numbers. Beside the numbers of an axis through the middle is outside the plot, and a name there keeps clear of an end number of the other axis. The editor's **Chart** tab has **x name place** and **y name place** (Auto, At the end, Below or Beside) under the axis names. In the clean look and Classic; the PDF puts each name where the preview does, and a name dragged into place keeps its point and takes the turn of its place. Full LaTeX `\axis[x axis name below, y axis name at the end]`, JSON `axis_label_place_x` and `axis_label_place_y` (`"end"`, `"beside"`). The AI guide knows the lines and the fields.
+
+### Changed
+
+- **Charts as columns is off by default.** 6.3.0 stored the setting's default (on) with every other setting when any setting was saved, so it could not tell a default from a choice. 6.3.1 counts a stored on only when the toggle set it, which turns columns off once for everyone who updates; switch them on again under **Charts in notes**. The setting text, the What's new slide, the README, the reference and the AI guide say so, and the columns slide shows again for updates from 6.3.0.
+
+### Fixed
+
+- In Live Preview the **+** beside a chart and its resize handles were cut off at the edge of the text when the chart was about as wide as the note: Obsidian gives every block widget `contain: paint` (with the important flag) and hides its overflow on hover. The block of a chart now draws 40 px beyond its box (`overflow-clip-margin`, without the important flag), and where a narrow pane leaves less room the **+** moves nearer the chart or just inside its edge and the handles move in.
+
+### Development
+
+- The quiet test Obsidian of the smoke test and the media scripts can no longer become the front app. macOS activated it when someone switched to Obsidian by name (both have the app id md.obsidian), so for 2 to 3 seconds the switch went to an invisible window; the quiet loader now sets the activation policy to prohibited, and an activation all the same hides the app and shows its windows again without activating it.
+
 ## [6.3.0] - 2026-12-04
 
 Charts you shape right in the note: resize them like a pane, put text beside them, write under them, drag their curves, move their labels, and mark the critical points of surfaces.

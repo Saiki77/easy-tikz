@@ -283,6 +283,20 @@ export function axisPlace(lo: number, hi: number): AxisPlace {
  */
 export type NamePlace = 'end' | 'beside';
 
+/** 6.3.1: a choice in the Chart tab: a place, or Auto ('auto', the chart field's default: the block leaves it out). */
+export type NamePlaceChoice = 'auto' | NamePlace;
+
+/** 6.3.1: the Chart tab's choices for each name, with the keys of their texts: Auto, At the end, Below (x) or Beside (y). */
+export const NAME_PLACE_CHOICES: Record<'x' | 'y', ReadonlyArray<[NamePlaceChoice, 'panels.chart.namePlaceAuto' | 'panels.chart.namePlaceEnd' | 'panels.chart.namePlaceBelow' | 'panels.chart.namePlaceBeside']>> = {
+    x: [['auto', 'panels.chart.namePlaceAuto'], ['end', 'panels.chart.namePlaceEnd'], ['beside', 'panels.chart.namePlaceBelow']],
+    y: [['auto', 'panels.chart.namePlaceAuto'], ['end', 'panels.chart.namePlaceEnd'], ['beside', 'panels.chart.namePlaceBeside']],
+};
+
+/** 6.3.1: the choice a stored chart field shows: its place, else Auto. */
+export function namePlaceChoice(v: unknown): NamePlaceChoice {
+    return namePlaceOf(v) ?? 'auto';
+}
+
 /** The chart fields axis_label_place_x and axis_label_place_y as a place; null: Auto (the field left out). */
 export function namePlaceOf(v: unknown): NamePlace | null {
     return v === 'end' || v === 'beside' ? v : null;

@@ -20,7 +20,7 @@
 import { Data, canonicalData, minimize, stableJson } from '../chartdata';
 import { headName } from '../ml/heads'; // 6.0 ML
 import { quote } from './quote';
-import { ANCHORS, COLORS, NAME_RE, ObjectList, PATTERNS, THICKNESSES, TOOL_PREFIX, definedNames, isSignCondition, niceStep, parseChartText, splitStatement, splitTop } from './parse';
+import { ANCHORS, COLORS, NAME_PLACE_WORDS, NAME_RE, ObjectList, PATTERNS, THICKNESSES, TOOL_PREFIX, definedNames, isSignCondition, niceStep, parseChartText, splitStatement, splitTop } from './parse';
 import { NO_WORDS, chartWords, hasWords, readWords, typedColumn, writeWords } from './words';
 import { FULL_END, axisLines, chartLanguage, exactFull, fullLine, isFullText, withName, wordsToFull } from './full';
 import { isColormap } from '../colormaps';
@@ -690,6 +690,16 @@ const CHART_STATEMENTS: Array<{ keys: string[]; print(min: Data, full: Data): st
         print: (m: Data) => {
             const v = m[`axis_label_${a}`];
             return typeof v === 'string' ? [`${a}label ${text(v)}`] : `axis_label_${a}` in m ? [`set axis_label_${a} = ${JSON.stringify(v)}`] : [];
+        },
+    })),
+    // 6.3.1: where the x and y names stand: `x axis name at the end`, `x axis name below`, `y axis name beside`; other values as set lines.
+    ...(['x', 'y'] as const).map((a) => ({
+        keys: [`axis_label_place_${a}`],
+        print: (m: Data) => {
+            const k = `axis_label_place_${a}`;
+            if (!(k in m)) return [];
+            const v = m[k];
+            return [v === 'end' || v === 'beside' ? `${a} axis name ${NAME_PLACE_WORDS[a][v]}` : `set ${k} = ${JSON.stringify(v)}`];
         },
     })),
     {

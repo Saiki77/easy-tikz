@@ -1286,6 +1286,62 @@ if (started) {
             // The changed line is written in words.
             assert(/^slider a from 0 to 2, starting at 1\.5\b/.test(lines[2]), `slider line: ${lines[2]}`);
         });
+        // 6.3.1: where an axis name stands, chosen by real clicks on the chips of the editor's Chart tab.
+        await check('axis name places (6.3.1): real clicks on Below and At the end in the Chart tab move the x name under the numbers and stand the y name upright above its axis in the preview; Save changes writes the two lines and the note draws them there', async () => {
+            const placeNote = 'Axis name places';
+            const lines = ['show x from 0.5 to 4.5 and y from 0 to 1.1', 'set look = "clean"', 'xlabel Key index', 'ylabel Weight', 'plot f(x) = 0.2x + 0.1'];
+            await obs.writeNote(placeNote, 'Bars from y = 0, so the x axis goes through 0 on the bottom edge:\n\n```easy-tikz\n' + lines.join('\n') + '\n```\n');
+            await obs.openNote(placeNote, { mode: 'reading' });
+            /** The boxes (client px) of the two names and of the plot's axis lines, in the editor's preview or in the note's chart. */
+            const names = (where) =>
+                obs.call((w) => {
+                    const svg = w === 'editor' ? window.__etzMedia.requireEditor().chartSvg : document.querySelector('.workspace-leaf.mod-active .block-language-easy-tikz .etz-inline-box svg');
+                    const box = (e) => {
+                        if (!e) return null;
+                        const r = e.getBoundingClientRect();
+                        return { l: r.left, r: r.right, t: r.top, b: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2, w: r.width, h: r.height };
+                    };
+                    const lines = Array.from(svg.querySelectorAll('.etz-axes line, .etz-axes path')).map(box).filter((b) => b && (b.w > 20 || b.h > 20));
+                    const across = lines.filter((b) => b.w > b.h);
+                    const up = lines.filter((b) => b.h > b.w);
+                    return {
+                        x: box(svg.querySelector('[data-etz-place="x axis name"]')),
+                        y: box(svg.querySelector('[data-etz-place="y axis name"]')),
+                        xAxis: across.length ? across[0] : null,
+                        yAxis: up.length ? up[0] : null,
+                    };
+                }, where);
+            await obs.editChartInNote(0);
+            await obs.showTab('chart');
+            const before = await names('editor');
+            assert(before.x && before.y && before.xAxis && before.yAxis, `the preview has no names or axes: ${JSON.stringify(before)}`);
+            // Auto: the x axis goes through 0 on the bottom edge, so its name stands at its end; the y axis lies at the left edge (0 is outside x), so its name is turned beside its numbers.
+            assert(before.x.l >= before.xAxis.r - 1 && Math.abs(before.x.cy - before.xAxis.cy) < before.x.h, `Auto: the x name is not at the end of its axis: ${JSON.stringify(before)}`);
+            assert(before.y.h > before.y.w && before.y.r <= before.yAxis.l + 1, `Auto: the y name is not turned left of its axis: ${JSON.stringify(before)}`);
+            const checked = (axis) => obs.call((a) => {
+                const b = window.__etzMedia.requireEditor().modalEl.querySelector(`.etz-name-place-${a} [aria-checked="true"]`);
+                return b ? (b.textContent || '').trim() : null;
+            }, axis);
+            assert((await checked('x')) === 'Auto' && (await checked('y')) === 'Auto', `the rows show ${await checked('x')} and ${await checked('y')}`);
+            await obs.mouse.click({ selector: '.modal.tikz-modal .etz-name-place-x .etz-seg', text: 'Below' });
+            await obs.mouse.click({ selector: '.modal.tikz-modal .etz-name-place-y .etz-seg', text: 'At the end' });
+            await obs.waitForRender();
+            const after = await names('editor');
+            assert((await checked('x')) === 'Below' && (await checked('y')) === 'At the end', `after the clicks the rows show ${await checked('x')} and ${await checked('y')}`);
+            const plotMiddle = (after.xAxis.l + after.xAxis.r) / 2;
+            assert(after.x.t > after.xAxis.b + 4 && Math.abs(after.x.cx - plotMiddle) < 6 && after.x.r < after.xAxis.r, `Below: the x name is not centred under the numbers: ${JSON.stringify(after)}`);
+            assert(after.y.w > after.y.h && after.y.b <= after.yAxis.t + 1, `At the end: the y name is not upright above its axis: ${JSON.stringify(after)}`);
+            await obs.insertIntoNote();
+            const m = /```easy-tikz\n([\s\S]*?)\n```/.exec(await obs.readNote(placeNote));
+            assert(m, 'the note lost its block');
+            const saved = m[1].split('\n');
+            assert(saved.includes('x axis name below') && saved.includes('y axis name at the end'), `the block:\n${m[1]}`);
+            assert(lines.every((l) => saved.includes(l)), `Save changed other lines:\n${m[1]}`);
+            await obs.openNote(placeNote, { mode: 'reading' });
+            const note = await names('note');
+            assert(note.x && note.xAxis && note.x.t > note.xAxis.b && note.y && note.y.w > note.y.h, `the note's chart: ${JSON.stringify(note)}`);
+            return `x name ${Math.round(after.x.t - after.xAxis.b)} px under the axis, centred; y name upright ${Math.round(after.yAxis.t - after.y.b)} px above its axis; block +2 lines`;
+        });
         await check('no axes: the chart draws no axis lines, numbers or names (6.2)', async () => {
             const noAxesNote = 'No axes';
             const block = (lines) => '```easy-tikz\n' + lines.join('\n') + '\n```\n';
@@ -2354,8 +2410,8 @@ if (started) {
             assert(state.title === WHATS_NEW.WHATS_NEW_TITLE, `the title is "${state.title}"`);
             // A slideshow of every slide (no record of a popup seen): one dot per slide, the newest first, and the film in the header.
             const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
-            assert(state.slides === 12 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
-            assert(state.slideTitle === 'Text beside your charts', `the first slide is "${state.slideTitle}"`);
+            assert(state.slides === 13 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
+            assert(state.slideTitle === 'Axis names where you want them', `the first slide is "${state.slideTitle}"`);
             assert(/^Watch the film\s*2:21$/.test(state.film), `the header's film button says "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank (an icon id Obsidian does not know)`);
             // The pendulum's field (a slide of 6.0): its particles move on the live canvas.
@@ -2444,13 +2500,44 @@ if (started) {
                 return `${text.length}:${h}`;
             });
         // 6.3: an update shows only the slides newer than the popup the user saw last.
-        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the five slides of 6.3, newest first, titled What\'s new in 6.3, without the film; each picture loads and the surface turns', async () => {
+        // 6.3.1: an update from 6.3.0 shows the two slides of 6.3.1: axis name places (a live chart) and charts as columns (now a setting, off by default).
+        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the two slides of 6.3.1, titled What\'s new in 6.3.1: axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.0' }, null, 2));
+            await reloadPlugin();
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.0' });
+            const news = WHATS_NEW.slidesFor('6.3.0');
+            let state = await whatsNewState();
+            assert(news.map((x) => x.id).join(',') === 'axisNames,columns' && state.slides === 2 && state.counter === '1 / 2', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(state.title === "What's new in 6.3.1", `the title is "${state.title}"`);
+            assert(state.slideTitle === news[0].title && state.chart && state.tryIt, `slide 1: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
+            // The x name of the live chart stands under the plot, the y name is turned.
+            const placed = await obs.call(() => {
+                const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
+                const svg = slide && slide.querySelector('.etz-whatsnew-chart svg');
+                if (!svg) return null;
+                const r = (e) => (e ? e.getBoundingClientRect() : null);
+                const x = r(svg.querySelector('[data-etz-place="x axis name"]'));
+                const y = r(svg.querySelector('[data-etz-place="y axis name"]'));
+                const s = svg.getBoundingClientRect();
+                return x && y ? { xBelow: (x.top - s.top) / s.height, xMiddle: ((x.left + x.right) / 2 - s.left) / s.width, yTurned: y.height > y.width } : null;
+            });
+            assert(placed && placed.xBelow > 0.8 && placed.xMiddle > 0.35 && placed.xMiddle < 0.65 && placed.yTurned, `the axis names of the slide: ${JSON.stringify(placed)}`);
+            state = await whatsNewSlide(1);
+            assert(state.slideTitle === news[1].title, `slide 2 is "${state.slideTitle}"`);
+            await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the columns slide to load' });
+            await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
+            await clickWhatsNewButton('Close');
+            await reloadPlugin();
+            assert((await whatsNewState()).count === 0, 'the popup opened a second time');
+            return `${news.map((x) => x.title).join(', ')}; x name at ${Math.round(placed.xBelow * 100)} % of the height`;
+        });
+        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the six slides of 6.3 and 6.3.1, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.0.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
             const news = WHATS_NEW.slidesFor('6.0.0');
             let state = await whatsNewState();
-            assert(news.length === 5 && state.slides === 5 && state.current === 0 && state.counter === '1 / 5', `${state.slides} slides, "${state.counter}"`);
+            assert(news.length === 6 && state.slides === 6 && state.current === 0 && state.counter === '1 / 6', `${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.film === '', `the header has the film: "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank`);
@@ -2464,6 +2551,10 @@ if (started) {
                     assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,', `${news[i].id}: ${JSON.stringify(pic)}`);
                     assert(pic.alt.length > 30, `${news[i].id}: alt text "${pic.alt}"`);
                     seen.push(news[i].id);
+                } else if (news[i].id === 'axisNames') {
+                    // 6.3.1: a still 2D chart.
+                    assert(state.chart, `${news[i].id}: no live chart`);
+                    seen.push(`${news[i].id} (drawn)`);
                 } else {
                     assert(state.chart, `${news[i].id}: no live chart`);
                     const a = await stageFrame();

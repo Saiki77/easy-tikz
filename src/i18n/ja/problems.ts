@@ -177,6 +177,7 @@ export const problems: Messages<typeof en> = {
     'problems.text.didYouMean': '"{phrase}" のことですか？',
     'problems.text.gridTakes': 'grid の後には何も書かないか、major、minor、fine、不透明度（grid opacity 0.3）のどれかを書きます',
     'problems.text.numbersTakes': '{axis} numbers every 0.5、{axis} numbers at 1, 3、{axis} numbers off のように書きます。',
+    'problems.text.namePlaceTakes': '{axis} axis name at the end または {axis} axis name {beside} と書きます。',
     'problems.text.sizeTakes': 'size には幅 x 高さを cm で書きます（例：size 12 x 6）',
     // 6.3
     'problems.text.placeTakes': 'place the title at (2.5, 27) のように書きます。the title、the x axis name、the y axis name、the legend、the label of P1 または label 2 of P1 と、2 つの数を書きます。',

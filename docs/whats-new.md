@@ -2,6 +2,12 @@
 
 [Overview](../README.md) · [Guides](guides/README.md) · [Reference](reference.md) · [Changelog](../CHANGELOG.md)
 
+## 6.3.1: axis names where you want them
+
+- **Axis name places.** Each axis name stands at the end of its axis or beside its numbers: `x axis name below` puts the x name under the numbers (a bar chart whose y range starts at 0 had it at the end of the axis), `y axis name at the end` stands the y name upright above its axis. In the editor's **Chart** tab: **x name place** and **y name place**. The PDF puts them at the same place. [Axis name places](reference.md#axis-name-places-631)
+- **Charts as columns is a setting now, off by default.** 6.3.0 stored its default with your other settings as if you had chosen it, so 6.3.1 turns it off once for everyone; switch it on under **Charts in notes** if you want columns. [Charts as columns](reference.md#charts-as-columns-63)
+- **Fixed:** in Live Preview the **+** beside a chart and its resize handles were cut off at the edge of the text when the chart was about as wide as the note.
+
 ## 6.3: charts you shape right in the note
 
 <p align="center">

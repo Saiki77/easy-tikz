@@ -56,6 +56,7 @@ import { PYTHON_PREFIX } from '../python/tools';
 // 6.3: labels put in place by hand
 import { PLACES_KEY, Places, readPlace } from '../places';
 import { ROWS_KEY, splitRows } from './rows'; // 6.3
+import type { NamePlace } from '../look'; // 6.3.1
 
 type Data = Record<string, unknown>;
 
@@ -529,6 +530,23 @@ class Builder {
  * 6.2.2: `keep all numbers`, `hide covered numbers`: what it does with numbers a curve covers.
  */
 const AXIS_LINES_OF = /^(?:(thin|thick)\s+axes|(small|large)\s+numbers|(keep\s+all|hide\s+covered)\s+numbers)\s*$/i;
+
+/**
+ * 6.3.1: the words after `x axis name` and `y axis name` for each place (src/look.ts NamePlace); the printer writes the
+ * same. The x name beside its numbers stands below them (above at the top edge), the y name beside them.
+ */
+export const NAME_PLACE_WORDS: Record<'x' | 'y', Record<NamePlace, string>> = {
+    x: { end: 'at the end', beside: 'below' },
+    y: { end: 'at the end', beside: 'beside' },
+};
+
+/** 6.3.1: the place the words after `x axis name` name (`below` and `beside` both for x), or null. */
+function namePlaceOfWords(axis: 'x' | 'y', words: string): NamePlace | null {
+    const w = words.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (w === 'at the end') return 'end';
+    if (w === NAME_PLACE_WORDS[axis].beside || w === 'beside') return 'beside';
+    return null;
+}
 
 /** Lines about the chart itself, and sliders: their words are their own, and they take no options. */
 // 6.0 F4: not `turning`: its line takes an option after a comma (`turning, speed 2`).
@@ -1081,6 +1099,15 @@ function statement(b: Builder, line: string) {
             b.chart[`numbers_${axis}`] = how;
             b.chart[how === 'every' ? `numbers_step_${axis}` : `numbers_at_${axis}`] = arg;
         } else b.problem(at, msg('problems.text.numbersTakes', { axis }));
+        return;
+    }
+    // 6.3.1: where an axis name stands: `x axis name at the end`, `x axis name below`, `y axis name at the end`, `y axis name beside`.
+    const namePlace = /^(\s*)([xy])\s+axis\s+name\s+(.*?)\s*$/i.exec(line);
+    if (namePlace) {
+        const axis = namePlace[2].toLowerCase() as 'x' | 'y';
+        const place = namePlaceOfWords(axis, namePlace[3]);
+        if (place) b.chart[`axis_label_place_${axis}`] = place;
+        else b.problem(namePlace[1].length, msg('problems.text.namePlaceTakes', { axis, beside: NAME_PLACE_WORDS[axis].beside }));
         return;
     }
     // 6.0 A: a definition, `let v = (2, 1)`, `let f(x, y) = x^2 + 4y^2` (src/values/text.ts): its formula is the rest of the line.

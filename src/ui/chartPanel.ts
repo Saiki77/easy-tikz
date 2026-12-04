@@ -11,6 +11,7 @@ import { MessageKey, t } from '../i18n';
 import { GRID_OPACITY, opacityValue } from '../opacity';
 import { NumbersMode, TickAxis, numbersKeys, numbersMode } from '../ticks';
 import { boxAspectOf, boxRatioOf } from '../box3d';
+import { NAME_PLACE_CHOICES, NamePlaceChoice, namePlaceChoice } from '../look'; // 6.3.1
 import {
     ChipHandle,
     ExprInputHandle,
@@ -276,6 +277,8 @@ export function createChartPanel(parent: HTMLElement, host: PanelHost, opts: Cha
         const own: Array<DropdownHandle<string>> = []; // 6.2.1
         let ownNames: DropdownHandle<string> | null = null;
         let ownCovered: DropdownHandle<string> | null = null; // 6.2.2
+        const namePlaces: Array<SegmentedHandle<NamePlaceChoice>> = []; // 6.3.1
+        const namePlacesOff = (style: string) => style === 'none' || settings.getValue('show_axis_label') === false;
         // 6.2.2: only the clean look leaves covered numbers out (a box, polar and the Classic look draw them all).
         const coveredOff = (style: string) => style === 'none' || settings.resolvedLook().look !== 'clean';
         axisStyle = segmented(styleField.controlEl, {
@@ -290,6 +293,7 @@ export function createChartPanel(parent: HTMLElement, host: PanelHost, opts: Cha
                 for (const d of own) d.setDisabled(value === 'none'); // 6.2.1
                 ownNames?.setDisabled(value === 'none' || settings.getValue('show_axis_label') === false);
                 ownCovered?.setDisabled(coveredOff(value)); // 6.2.2
+                for (const s of namePlaces) s.setDisabled(namePlacesOff(value)); // 6.3.1
                 // The look's grid follows the style (a box or no axes: none unless the chart asks for one).
                 gridMajor?.setValue(settings.resolvedLook().gridMajor);
                 host.requestUpdate();
@@ -336,6 +340,7 @@ export function createChartPanel(parent: HTMLElement, host: PanelHost, opts: Cha
             onChange: (on) => {
                 settings.setValue('show_axis_label', on);
                 ownNames?.setDisabled(!on || styleValue() === 'none'); // 6.2.1
+                for (const s of namePlaces) s.setDisabled(namePlacesOff(styleValue())); // 6.3.1
                 host.requestUpdate();
             },
         });
@@ -352,8 +357,31 @@ export function createChartPanel(parent: HTMLElement, host: PanelHost, opts: Cha
             equal.setDisabled(isPolar());
         }
 
+        // 6.3.1: under each name, where it stands: Auto (as the axes put it; the block leaves it out), At the end, Below (x) or Beside (y).
+        // 2D charts with x and y axes only: a 3D box and a polar chart place their names themselves.
+        const namePlaceRow = (axis: 'x' | 'y') => {
+            if (host.is3D() || isPolar()) return;
+            const key = `axis_label_place_${axis}`;
+            const label = t('panels.chart.namePlace', { axis });
+            const f = field(g.body, { label, layout: 'inline' });
+            const seg = segmented<NamePlaceChoice>(f.controlEl, {
+                label,
+                value: namePlaceChoice(settings.getValue(key)),
+                options: NAME_PLACE_CHOICES[axis].map(([value, text]) => ({ value, text: t(text) })),
+                onChange: (value) => {
+                    settings.setValue(key, value);
+                    host.requestUpdate();
+                },
+                cls: `etz-name-place-${axis}`,
+            });
+            f.bind(seg.el);
+            seg.setDisabled(namePlacesOff(styleValue()));
+            namePlaces.push(seg);
+        };
         labelInput(g.body, t('panels.chart.axisLabel', { axis: 'x' }), xLabelKey, isPolar() ? t('panels.chart.noLabel') : 'x');
+        namePlaceRow('x');
         labelInput(g.body, t('panels.chart.axisLabel', { axis: 'y' }), yLabelKey, isPolar() ? t('panels.chart.noLabel') : 'y');
+        namePlaceRow('y');
         if (host.is3D()) labelInput(g.body, t('panels.chart.axisLabel', { axis: 'z' }), () => 'axis_label_z', 'z');
         const title = labelInput(g.body, t('panels.chart.title'), () => 'title', t('panels.chart.noTitle'));
         title.el.addClass('etz-title-input');

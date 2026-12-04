@@ -16,6 +16,7 @@ import { issueText } from '../src/issues';
 import { LABEL_LOCALS } from '../src/mathcontext';
 import { computeScene2D, computeScene3D, labelMetricsFor, SceneIssue } from '../src/scene';
 import { SettingsManager } from '../src/settings';
+import { namePlaces } from '../src/look';
 import { DEFAULT_PLUGIN_DATA } from '../src/templates';
 import { Parameter } from '../src/types';
 import { marchingGrid } from '../src/util';
@@ -33,6 +34,7 @@ import {
     WHATS_NEW_FLOW_CHART,
     WHATS_NEW_ICONS,
     WHATS_NEW_LABELS_CHART,
+    WHATS_NEW_AXIS_NAMES_CHART,
     WHATS_NEW_ML_GUIDE,
     WHATS_NEW_SLIDER,
     WHATS_NEW_SLIDES,
@@ -148,7 +150,8 @@ test('whats new: the record is a version, compared by number', () => {
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '4.2.0' }, '5.0.0', true), true, 'new content raises the version');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '5.0.0' }, V, true), true, 'who saw the popup of 5.0 sees the one of 6.3');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.0.0' }, V, true), true, 'who saw the popup of 6.0 (every 6.0 to 6.2.5 user) sees the one of 6.3');
-    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.0' }, V, true), false, 'seen in 6.3: no popup in 6.3.x');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.0' }, V, true), true, 'seen in 6.3.0: the popup of 6.3.1 (axis name places, columns now a setting)');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.1' }, V, true), false, 'seen in 6.3.1: no popup');
     // Damaged records count as not seen.
     for (const bad of [42, '', '  ', null, true, ['4.2.0']]) {
         assert.equal(shouldShowWhatsNew({ whatsNewSeen: bad }, V, true), true, JSON.stringify(bad));
@@ -177,14 +180,18 @@ const chartOfSlide = (id: string) => whatsNewChartOf(slideById(id).chart ?? '');
 type Tool = { type: string; step?: number; [key: string]: unknown };
 const toolsOf = (chart: Record<string, unknown>) => (chart.tools as Tool[]) ?? [];
 
-const ALL_IDS = ['columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'];
-const NEW_IDS = ['columns', 'resize', 'noteDrag', 'labels', 'extrema'];
+const ALL_IDS = ['axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'];
+/** The slides of 6.3.1: axis name places, and charts as columns again (a setting now, off by default). */
+const PATCH_IDS = ['axisNames', 'columns'];
+/** The slides of 6.3 and 6.3.1. */
+const NEW_IDS = ['axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema'];
 const PICTURE_IDS = ['columns', 'resize', 'noteDrag', 'labels'];
 
-test('whats new: twelve slides, newest first: the five of 6.3, then the seven of 6.0 with the film last', () => {
+test('whats new: thirteen slides, newest first: the two of 6.3.1, the four of 6.3, then the seven of 6.0 with the film last', () => {
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.id), ALL_IDS);
-    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.since), [...NEW_IDS.map(() => '6.3.0'), ...ALL_IDS.slice(NEW_IDS.length).map(() => '6.0.0')]);
+    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.since), [...PATCH_IDS.map(() => '6.3.1'), ...NEW_IDS.slice(PATCH_IDS.length).map(() => '6.3.0'), ...ALL_IDS.slice(NEW_IDS.length).map(() => '6.0.0')]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.title), [
+        'Axis names where you want them',
         'Text beside your charts',
         'Resize like a pane',
         'Try a change right in the note',
@@ -199,6 +206,7 @@ test('whats new: twelve slides, newest first: the five of 6.3, then the seven of
         'Every idea deserves a picture',
     ]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.label), [
+        'Live: names below and beside',
         'Setting: Charts as columns',
         'Drag an edge or a corner',
         'Drag a curve',
@@ -215,7 +223,7 @@ test('whats new: twelve slides, newest first: the five of 6.3, then the seven of
     assert.equal(slideById('film').text, 'See all of 6.0 in two minutes.');
     assert.equal(WHATS_NEW_FILM_SLIDE, WHATS_NEW_SLIDES.length - 1);
     assert.equal(WHATS_NEW_TITLE, 'Easy Graphs Charts and TikZ 6');
-    assert.equal(WHATS_NEW_VERSION, '6.3.0');
+    assert.equal(WHATS_NEW_VERSION, '6.3.1');
     // The newest slides carry the popup's version: who saw it sees none of them again.
     assert.equal(compareVersions(WHATS_NEW_SLIDES[0].since, WHATS_NEW_VERSION), 0);
     for (const x of WHATS_NEW_SLIDES) assert.ok(compareVersions(x.since, WHATS_NEW_VERSION) <= 0, `${x.id} is from after the popup's version`);
@@ -229,18 +237,30 @@ test('whats new: twelve slides, newest first: the five of 6.3, then the seven of
     assert.equal(slideById('fractal').sliders, 2);
     assert.equal(slideById('extrema').chart, WHATS_NEW_EXTREMA_CHART);
     assert.equal(slideById('labels').chart, WHATS_NEW_LABELS_CHART);
+    assert.equal(slideById('axisNames').chart, WHATS_NEW_AXIS_NAMES_CHART);
+});
+
+test('whats new: the axis names slide puts the x name below the numbers and the y name beside them', () => {
+    const chart = chartOfSlide('axisNames');
+    assert.equal(chart.axis_label_place_x, 'beside');
+    assert.equal(chart.axis_label_place_y, 'beside');
+    // Without the two lines both names would stand at the ends: both axes go through 0 at the edges of the plot.
+    const config = SettingsManager.fromJSON(chart).toRendererConfig();
+    assert.deepEqual(namePlaces(config.look === 'clean', config.axisStyle, config, { x: config.xLabelPlace, y: config.yLabelPlace }), { x: 'beside', y: 'beside' });
+    assert.deepEqual(namePlaces(true, 'middle', config), { x: 'end', y: 'end' });
 });
 
 test('whats new: an update shows only the slides after the popup seen last, newest first; no record shows all', () => {
     const ids = (seen?: unknown) => slidesFor(seen).map((x) => x.id);
-    // 6.0 to 6.2.5 recorded the popup of 6.0.
+    // 6.0 to 6.2.5 recorded the popup of 6.0: the slides of 6.3.1 and 6.3. 6.3.0 recorded its own: the two of 6.3.1.
     assert.deepEqual(ids('6.0.0'), NEW_IDS);
+    assert.deepEqual(ids('6.3.0'), PATCH_IDS);
     for (const seen of ['6.2.5', '6.0', ' 6.0.0 ']) assert.deepEqual(ids(seen), NEW_IDS, seen);
     // 5.x and 4.x users, and users from before the record, see all twelve.
     for (const seen of ['5.0.0', '5.2.0', '4.10.0', '4.2.0']) assert.deepEqual(ids(seen), ALL_IDS, seen);
     for (const seen of [undefined, null, '', '  ', 42, true, ['6.0.0'], {}]) assert.deepEqual(ids(seen), ALL_IDS, JSON.stringify(seen));
     // Seen already: nothing new (the popup would not open; the command passes no version).
-    assert.deepEqual(ids('6.3.0'), []);
+    assert.deepEqual(ids('6.3.1'), []);
     assert.deepEqual(ids('7.0.0'), []);
     // Numbers, not strings: 6.10 is after 6.3.
     assert.deepEqual(ids('6.10.0'), []);
@@ -255,6 +275,10 @@ test('whats new: an update shows only the slides after the popup seen last, newe
     const from625 = { ...DATA_41, whatsNewSeen: '6.0.0' };
     assert.equal(shouldShowWhatsNew(from625, V, true), true);
     assert.deepEqual(ids(seenVersion(from625)), NEW_IDS);
+    // An update from 6.3.0: the two slides of 6.3.1.
+    const from630 = { ...DATA_41, whatsNewSeen: '6.3.0' };
+    assert.equal(shouldShowWhatsNew(from630, V, true), true);
+    assert.deepEqual(ids(seenVersion(from630)), PATCH_IDS);
     // From 5.x data (the popup of 5.0 seen): all slides.
     const from5 = { ...DATA_41, whatsNewSeen: '5.0.0' };
     assert.equal(shouldShowWhatsNew(from5, V, true), true);
@@ -270,8 +294,11 @@ test('whats new: the title says what is new in 6.3 when only its slides show, in
     const all = whatsNewHeading(slidesFor());
     assert.deepEqual(all, { before: 'Easy Graphs Charts and TikZ ', version: '6', after: '' });
     const news = whatsNewHeading(slidesFor('6.0.0'));
-    assert.equal(text(news), "What's new in 6.3");
+    assert.equal(text(news), "What's new in 6.3", 'the slides of 6.3 and 6.3.1 are what is new in 6.3');
     assert.equal(news.version, '6.3');
+    const patch = whatsNewHeading(slidesFor('6.3.0'));
+    assert.equal(text(patch), "What's new in 6.3.1");
+    assert.equal(patch.version, '6.3.1');
     assert.equal(tIn('ja', 'panels.whatsNew.titleIn', { version: '6.3' }), '6.3 の新機能');
     for (const lang of ['en', 'ja'] as const) assert.ok(tIn(lang, 'panels.whatsNew.titleIn').includes('{version}'), `${lang}: the title has no place for the version`);
     // The slides of two releases but not all: the name with its version, as for all.
@@ -279,7 +306,7 @@ test('whats new: the title says what is new in 6.3 when only its slides show, in
 });
 
 test('whats new: every line is short, plain and free of em dashes, in English and Japanese', () => {
-    const keys = ['columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
+    const keys = ['axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
     for (const lang of ['en', 'ja'] as const) {
         for (const id of keys) {
             const title = tIn(lang, `panels.whatsNew.${id}.title`);

@@ -434,6 +434,20 @@ place label 2 of P1 at (4, 1.5)
 
 Axis names and the title always stay inside the chart (6.3): a long y axis name over an axis at the left edge of the plot (`show x from 0 to 5` with `ylabel Distance $s$ in m`) moves right until it fits, in Classic and the clean look; the export moves it the same way (`xshift`), and an x axis name past the right edge moves left.
 
+### Axis name places (6.3.1)
+
+Each axis name stands at the end of its axis or beside its numbers. By default the axes decide: an axis through 0 has its name at its end (x right of it, y upright above it), and an axis at an edge (axes on the edges, a box, or an axis whose 0 is outside the view) has it beside its numbers (x centred below them, y turned at the left). A bar chart whose y range starts at 0 has its x axis through 0 on the bottom edge, so its name stands at the end; one line puts it under the numbers:
+
+```easy-tikz
+x axis name below
+y axis name at the end
+```
+
+- **The lines:** `x axis name at the end` or `x axis name below`, `y axis name at the end` or `y axis name beside`. Beside the numbers of an axis through the middle is outside the plot too, where axes on the edges have their names; an axis at the top or right edge has the name above or right of its numbers. A name beside the numbers keeps clear of an end number of the other axis that hangs past the edge.
+- **Chart tab:** under **x label** and **y label**, the rows **x name place** (Auto, At the end, Below) and **y name place** (Auto, At the end, Beside). Auto writes no line. 2D charts with x and y axes only (a 3D box and a polar chart place their names themselves).
+- **JSON and Full LaTeX:** the chart fields `axis_label_place_x` and `axis_label_place_y`, `"end"` or `"beside"` (`"auto"`: left out). In Full LaTeX the same words go into `\axis[...]`: `\axis[x axis name below, y axis name at the end]`.
+- **Export:** the PDF puts each name where the preview draws it, in the clean look and Classic. A name you dragged into place (`place the x axis name at`) stays at its point and takes the turn of its place.
+
 ## Optimisation diagrams
 
 A linear program with its feasible region, an objective line on a slider and the optimum, built in the editor:

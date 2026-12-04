@@ -22,7 +22,7 @@ Click any chart to open it. Everything is connected: drag a line, a point or a l
 
 <img src="docs/media/readme/labels.webp" alt="The editor with the chart of a throw, h(x) = 1.2x − 0.15x². The title Path of a throw is being dragged into the plot inside a dashed ring, a faint box shows where the chart would put it, and the menu of the function card offers Numbers to sliders: all numbers (1.2, 0.15), 1.2 to slider a, 0.15 to slider b and the exponent 2 to slider c." width="100%">
 
-Drag the title, an axis name, the legend or any label to where it reads best, and the PDF puts it there too. The ⋯ menu of a card turns the numbers of a formula into sliders, all at once or one by one.
+Drag the title, an axis name, the legend or any label to where it reads best, and the PDF puts it there too. Each axis name can also stand at the end of its axis or below and beside its numbers (`x axis name below`). The ⋯ menu of a card turns the numbers of a formula into sliders, all at once or one by one.
 
 ### Charts that move
 

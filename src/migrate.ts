@@ -2675,6 +2675,8 @@ function exampleChart(overrides: Record<string, unknown>): Record<string, unknow
         axis_names: 'auto',
         axis_numbers: 'auto',
         covered_numbers: 'auto', // 6.2.2
+        axis_label_place_x: 'auto', // 6.3.1
+        axis_label_place_y: 'auto',
         coordinateSystem: 'cartesian',
         axis_label_x_polar: '',
         axis_label_y_polar: '',
