@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.2] - 2026-12-05
+
+### Fixed
+
+- **Copy PNG** drew `$...$` in titles, axis names, labels and the legend in the theme's font, as plain text (`α_ij = 1/2`), while the preview and the PDF typeset them ([#13](https://github.com/Saiki77/easy-tikz/issues/13)). The PNG now keeps MathJax's labels with the TeX font, as the preview shows them, also with **Copied images** on White in a dark theme. The picture carries MathJax's stylesheet and the fonts its labels use (read from the app's own files, nothing from the internet); if they cannot be drawn, the PNG has the plain text as before. The AI tool `render_chart` draws them the same way. Copy SVG and the SVG files keep plain text, which other programs can show.
+
 ## [6.3.1] - 2026-12-04
 
 Axis names where you want them, columns as a choice, and the controls of a chart no longer cut off.

@@ -7,7 +7,7 @@ import { test, assert, near } from './_lib';
 import { RANGE_DEFAULTS, SettingsManager } from '../src/settings';
 import { EXAMPLES } from '../src/migrate';
 import { Function3DParameters, FunctionParameters, RendererConfig, Tool } from '../src/types';
-import { flattenColorMix, stableSvgIds } from '../src/svgExport';
+import { appFontUrls, flattenColorMix, pickMathRules, stableSvgIds } from '../src/svgExport';
 import { setChartLook } from '../src/look';
 
 // 6.1: these checks pin the export of 6.0 exactly: they run in the Classic look. The clean look's export is checked in tests/look.test.ts.
@@ -959,4 +959,38 @@ test('svg files: ids numbered per drawing become the same for the same chart (5.
     assert.equal(stableSvgIds(a), stableSvgIds(b));
     assert.equal(stableSvgIds(a), '<svg><defs><clipPath id="etz-1"><rect/></clipPath></defs><g clip-path="url(#etz-1)" fill="#ffffff"><use href="#etz-1"/></g></svg>');
     assert.equal(stableSvgIds('<svg><rect fill="#abcdef"/></svg>'), '<svg><rect fill="#abcdef"/></svg>');
+});
+
+test('png (6.3.2, issue 13): the picture keeps MathJax rules and only the fonts its labels use', () => {
+    const face = (family: string, file: string): string => `@font-face { font-family: ${family}; src: url("app://obsidian.md/lib/mathjax/tex-font/chtml/woff2/${file}.woff2") format("woff2"); }`;
+    const sheets = [
+        { id: 'MJX-CHTML-styles', rules: ['mjx-container[jax="CHTML"] { line-height: 0; }', face('MJX-TEX-N', 'mjx-tex-n'), face('MJX-TEX-I', 'mjx-tex-i'), face('"MJX-BRK"', 'mjx-tex-brk')] },
+        { id: 'MJX-QE-styles', rules: ['mjx-c.mjx-c1D6FC::before { padding: 0.442em 0.64em 0.011em 0px; }'] },
+        // Other sheets (the app's, the plugin's) stay out.
+        { id: '', rules: ['.pele-math mjx-container * { overflow: visible; }'] },
+        { id: 'etz-styles', rules: ['.etz-expr-math mjx-container { font-size: 1em; }'] },
+    ];
+    const used = pickMathRules(sheets, new Set(['Inter', 'MJX-TEX-ZERO', 'MJX-TEX-N', 'MJX-BRK']));
+    assert.ok(used.includes('line-height: 0') && used.includes('mjx-c1D6FC'), used);
+    assert.ok(used.includes('mjx-tex-n.woff2') && used.includes('mjx-tex-brk.woff2'), used);
+    assert.ok(!used.includes('mjx-tex-i.woff2'), 'an unused font stays out');
+    assert.ok(!used.includes('pele-math') && !used.includes('etz-expr-math'), 'only MathJax sheets');
+    // A chart drawn off the page tells no families: every font of MathJax goes in.
+    const all = pickMathRules(sheets, new Set());
+    assert.ok(all.includes('mjx-tex-i.woff2') && all.includes('mjx-tex-n.woff2'), all);
+    assert.equal(pickMathRules([{ id: 'other', rules: ['a { color: red; }'] }], new Set()), '');
+});
+
+test('png (6.3.2): only font files of the app itself go into a copy, never one from another host', () => {
+    const base = 'app://obsidian.md/index.html';
+    const css = [
+        '@font-face { font-family: A; src: url("app://obsidian.md/lib/mathjax/a.woff2") format("woff2"); }',
+        "@font-face { font-family: B; src: url('lib/mathjax/b.woff2'); }",
+        '@font-face { font-family: C; src: url(https://cdn.example.com/c.woff2); }',
+        '@font-face { font-family: D; src: url("data:font/woff2;base64,AAAA"); }',
+        '@font-face { font-family: A2; src: url("app://obsidian.md/lib/mathjax/a.woff2"); }',
+    ].join('\n');
+    assert.deepEqual(appFontUrls(css, base), ['app://obsidian.md/lib/mathjax/a.woff2', 'lib/mathjax/b.woff2']);
+    // Obsidian on a phone serves the app from http://localhost: its own files count, other hosts do not.
+    assert.deepEqual(appFontUrls('src: url("http://localhost/lib/x.woff2"); src: url("http://localhost:8080/y.woff2")', 'http://localhost/index.html'), ['http://localhost/lib/x.woff2']);
 });

@@ -12,7 +12,7 @@ import { SettingsManager } from '../settings';
 import { SVGRenderer } from '../renderer';
 import { SVG3DRenderer } from '../renderer3d';
 import { MATH_REDRAW_LIMIT } from '../mathlabel';
-import { exportableSvg, svgToPng } from '../svgExport';
+import { chartPng, exportableSvg } from '../svgExport';
 import { inEnglish, t } from '../i18n';
 
 /** How long the notice about a change by an AI app stays (ms). */
@@ -162,9 +162,11 @@ export class VaultChartHost implements ChartHost {
             }
             if (!svg) return null;
             const background = getComputedStyle(doc.body).getPropertyValue('--background-primary').trim() || '#ffffff';
-            const picture = exportableSvg(svg, doc);
+            // 6.3.2: $...$ labels in MathJax's TeX font, as the note shows them.
+            const drawn = svg;
+            const picture = exportableSvg(drawn, doc, { math: true });
             // Its errors go to the AI app: written in English when the call starts.
-            const png = await inEnglish(() => svgToPng(picture, 2, background));
+            const png = await inEnglish(() => chartPng(picture, () => exportableSvg(drawn, doc), 2, background));
             return await pngData(png);
         } finally {
             stage.remove();

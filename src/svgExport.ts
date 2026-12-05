@@ -15,12 +15,16 @@ import { mixHex, resolveCssColor } from './colors';
  * become plain text, the theme background goes, and CSS variables are
  * replaced by the values they have in `doc`. With `white`, the picture gets
  * a white background and the light theme's colours, also in a dark theme
- * (the setting "Copied images"), so it reads on paper.
+ * (the setting "Copied images"), so it reads on paper. 6.3.2: with `math`
+ * (for a PNG), the MathJax labels stay, with MathJax's stylesheet in the
+ * picture (see mathCss and svgToPng), so they keep the TeX font of the note.
  */
-export function exportableSvg(svg: SVGElement, doc: Document, opts: { white?: boolean } = {}): SVGElement {
+export function exportableSvg(svg: SVGElement, doc: Document, opts: { white?: boolean; math?: boolean } = {}): SVGElement {
     const clone = svg.cloneNode(true) as SVGElement;
     clone.removeAttribute('class');
     clone.removeAttribute('style');
+    // 6.3.2 (issue 13): MathJax's own rules and fonts, or '' when this document has none (the labels become text).
+    const math = opts.math && svg.querySelector('foreignObject[data-export-text]') ? mathCss(svg, doc) : '';
 
     // 6.0 E: a picture layer (a canvas the page painted) becomes an <image> with its PNG, painted again on the CPU.
     const layers = Array.from(svg.querySelectorAll('foreignObject.etz-pixels'));
@@ -39,10 +43,16 @@ export function exportableSvg(svg: SVGElement, doc: Document, opts: { white?: bo
 
     // MathJax labels live in <foreignObject> nodes whose rendering
     // depends on MathJax's document-level stylesheet: serialized
-    // standalone they'd show unstyled markup, and foreignObject content
-    // breaks PNG rasterization. Swap each for the plain-text
+    // standalone they'd show unstyled markup, and programs that open SVG
+    // files do not draw HTML. Swap each for the plain-text
     // stripLatex() approximation carried in its data attributes.
-    clone.querySelectorAll('foreignObject[data-export-text]').forEach((fo) => {
+    // 6.3.2: a PNG keeps them, styled by MathJax's rules in the picture.
+    if (math) {
+        const style = createSvg('style');
+        style.setAttribute('data-etz-math', '');
+        style.textContent = math;
+        clone.insertBefore(style, clone.firstChild);
+    } else clone.querySelectorAll('foreignObject[data-export-text]').forEach((fo) => {
         const t = createSvg('text');
         t.setAttribute('x', fo.getAttribute('data-export-x') || '0');
         t.setAttribute('y', fo.getAttribute('data-export-y') || '0');
@@ -178,18 +188,169 @@ export function stableSvgIds(svg: string): string {
     });
 }
 
+/** A family name as CSS writes it, without its quotes. */
+function unquote(name: string): string {
+    return name.trim().replace(/^(["'])(.*)\1$/, '$2');
+}
+
 /**
- * Rasterize an exportable SVG (see exportableSvg) at `scale` times its size.
- * `background` paints the canvas first (a theme colour); without it the PNG
- * is transparent, as Copy PNG has always been. Its error messages are in
- * the language of the call (the AI server calls it inside inEnglish).
+ * 6.3.2 (issue 13): the rules of MathJax's stylesheets (their elements have
+ * ids that start with MJX-), in order, for a picture that keeps MathJax's
+ * labels. Of the @font-face rules only those of `used` families stay (all
+ * of them when `used` names none, as for a chart drawn off the page).
  */
-export async function svgToPng(svg: SVGElement, scale = 2, background?: string): Promise<Blob> {
+export function pickMathRules(sheets: { id: string; rules: string[] }[], used: Set<string>): string {
+    const all = sheets.filter((s) => s.id.startsWith('MJX-')).flatMap((s) => s.rules);
+    const family = (rule: string): string | null => {
+        if (!rule.startsWith('@font-face')) return null;
+        const m = /font-family:\s*([^;}]+)/.exec(rule);
+        return m ? unquote(m[1]) : '';
+    };
+    const known = all.some((rule) => {
+        const f = family(rule);
+        return f !== null && used.has(f);
+    });
+    return all
+        .filter((rule) => {
+            const f = family(rule);
+            return f === null || !known || used.has(f);
+        })
+        .join('\n');
+}
+
+/** MathJax's rules in `doc` for the labels of `svg` (pickMathRules), or '' when the document has none. */
+function mathCss(svg: SVGElement, doc: Document): string {
+    const used = new Set<string>();
+    const win = doc.defaultView;
+    if (win) {
+        for (const el of Array.from(svg.querySelectorAll('foreignObject[data-export-text] *'))) {
+            for (const name of win.getComputedStyle(el).fontFamily.split(',')) used.add(unquote(name));
+        }
+    }
+    const sheets: { id: string; rules: string[] }[] = [];
+    for (const sheet of Array.from(doc.styleSheets)) {
+        const owner = sheet.ownerNode;
+        const id = owner && 'id' in owner && typeof owner.id === 'string' ? owner.id : '';
+        if (!id.startsWith('MJX-')) continue;
+        try {
+            sheets.push({ id, rules: Array.from(sheet.cssRules, (rule) => rule.cssText) });
+        } catch {
+            // A sheet whose rules cannot be read is left out.
+        }
+    }
+    return pickMathRules(sheets, used);
+}
+
+/**
+ * The font files a stylesheet names (`url(...)`) that come from the app
+ * itself: same scheme and host as `base`. Data URLs and other hosts are
+ * left out, so a copy never loads anything from the internet.
+ */
+export function appFontUrls(css: string, base: string): string[] {
+    const own = new URL(base);
+    const urls = new Set<string>();
+    for (const m of css.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) {
+        const raw = m[2];
+        if (raw.startsWith('data:')) continue;
+        try {
+            const u = new URL(raw, base);
+            if (u.protocol === own.protocol && u.host === own.host) urls.add(raw);
+        } catch {
+            // Not a URL: left as it is.
+        }
+    }
+    return Array.from(urls);
+}
+
+/** Font files as data URLs, by URL: read once per session. */
+const fontData = new Map<string, Promise<string>>();
+
+/** The file at `url` (one of the app's own font files) as a data URL. */
+function readAsDataUrl(url: string): Promise<string> {
+    let data = fontData.get(url);
+    if (!data) {
+        // Not a network request: a font file of the app itself (app://obsidian.md/lib/mathjax/..., see
+        // appFontUrls), which only the page can read; requestUrl takes http and https only.
+        data = new Promise<Blob>((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open('GET', url);
+            request.responseType = 'blob';
+            request.onload = () => {
+                const body: unknown = request.response;
+                if ((request.status === 200 || request.status === 0) && body instanceof Blob && body.size > 0) resolve(body);
+                else reject(new Error(`${request.status} ${url}`));
+            };
+            request.onerror = () => reject(new Error(url));
+            request.send();
+        }).then(
+            (blob) =>
+                new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(url)));
+                    reader.onerror = () => reject(new Error(url));
+                    reader.readAsDataURL(blob);
+                })
+        );
+        data.catch(() => fontData.delete(url));
+        fontData.set(url, data);
+    }
+    return data;
+}
+
+/**
+ * 6.3.2: a picture is drawn as an image, which loads nothing: the fonts of
+ * MathJax's stylesheet in it (exportableSvg with `math`) go in as data URLs.
+ * Throws when a font cannot be read.
+ */
+async function embedMathFonts(svg: SVGElement): Promise<void> {
+    const style = svg.querySelector('style[data-etz-math]');
+    if (!style) return;
+    let css = style.textContent ?? '';
+    const base = svg.ownerDocument.baseURI;
+    for (const url of appFontUrls(css, base)) {
+        const data = await readAsDataUrl(new URL(url, base).href);
+        css = css.split(url).join(data);
+    }
+    style.textContent = css;
+}
+
+/** The error messages of a PNG, in the language of the moment it is asked for. */
+function pngMessages(): { raster: string; canvas: string; png: string } {
+    return { raster: t('problems.render.rasterFailed'), canvas: t('problems.render.noCanvas'), png: t('problems.render.pngFailed') };
+}
+
+/**
+ * The PNG of an exportable SVG (see exportableSvg) at `scale` times its
+ * size. `background` paints the canvas first (a theme colour); without it
+ * the PNG is transparent, as Copy PNG has always been. Its error messages
+ * are in the language of the call (the AI server calls it inside
+ * inEnglish). 6.3.2 (issue 13): made by exportableSvg with `math`, the
+ * picture's `$...$` labels have MathJax's TeX font as in the note; when
+ * those cannot be drawn (a font that cannot be read, a picture the browser
+ * does not draw), the PNG is that of `plain()`, the labels as plain text,
+ * as before.
+ */
+export async function chartPng(picture: SVGElement, plain: () => SVGElement | null, scale = 2, background?: string): Promise<Blob> {
     // Written before the first await, while the caller's language holds.
-    const failed = { raster: t('problems.render.rasterFailed'), canvas: t('problems.render.noCanvas'), png: t('problems.render.pngFailed') };
+    const failed = pngMessages();
+    if (!picture.querySelector('style[data-etz-math]')) return rasterize(picture, scale, background, failed);
+    try {
+        return await rasterize(picture, scale, background, failed);
+    } catch (e) {
+        const fallback = plain();
+        if (!fallback) throw e;
+        return rasterize(fallback, scale, background, failed);
+    }
+}
+
+async function rasterize(svg: SVGElement, scale: number, background: string | undefined, failed: { raster: string; canvas: string; png: string }): Promise<Blob> {
+    await embedMathFonts(svg);
     const svgString = new XMLSerializer().serializeToString(svg);
-    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    // 6.3.2: a picture with HTML in it (MathJax's labels) taints the canvas when it comes from a blob URL, and
+    // a tainted canvas gives no PNG; from a data URL it does not. Pictures without it keep the blob URL.
+    const html = !!svg.querySelector('foreignObject');
+    const blobUrl = html ? null : URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }));
+    const url = blobUrl ?? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgString)}`;
     const width = parseFloat(svg.getAttribute('width') || '760');
     const height = parseFloat(svg.getAttribute('height') || '532');
     try {
@@ -214,6 +375,6 @@ export async function svgToPng(svg: SVGElement, scale = 2, background?: string):
         if (!png) throw new Error(failed.png);
         return png;
     } finally {
-        URL.revokeObjectURL(url);
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
     }
 }

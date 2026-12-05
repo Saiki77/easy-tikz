@@ -1,6 +1,6 @@
 import { App, FuzzyMatch, FuzzySuggestModal, MarkdownView, Menu, Modal, Notice, Platform, TFile, loadMathJax } from 'obsidian';
 import { cloneData, errorText, fitPixelScale, niceInterval } from './util';
-import { exportableSvg, svgToPng } from './svgExport';
+import { chartPng, exportableSvg } from './svgExport';
 import { issueText, mergeViewErrors } from './issues';
 import { Annotation, Function3DParameters, FunctionParameters, Parameter, RendererConfig, Tool } from './types';
 import { RANGE_DEFAULTS, RangeKey, SettingsManager } from './settings';
@@ -3995,7 +3995,7 @@ export class TikzModal extends Modal implements PanelHost {
      * survives outside Obsidian) and drop the background rect for
      * transparency.
      */
-    private prepareSvgForExport(): SVGElement | null {
+    private prepareSvgForExport(math = false): SVGElement | null {
         const white = this.plugin?.data.imageBackground === 'white';
         let svg: SVGElement | null = null;
         if (this.is3D()) {
@@ -4010,7 +4010,7 @@ export class TikzModal extends Modal implements PanelHost {
             svg = this.chartSvg;
         }
         if (!svg) return null;
-        return exportableSvg(svg, this.modalEl.ownerDocument, { white });
+        return exportableSvg(svg, this.modalEl.ownerDocument, { white, math });
     }
 
     private async copySvg(button: TextButtonHandle) {
@@ -4037,7 +4037,8 @@ export class TikzModal extends Modal implements PanelHost {
     private async copyPng(button: TextButtonHandle) {
         let clone: SVGElement | null = null;
         try {
-            clone = this.prepareSvgForExport();
+            // 6.3.2 (issue 13): $...$ labels keep MathJax's TeX font, as in the preview.
+            clone = this.prepareSvgForExport(true);
         } catch (e) {
             this.flashStatus(t('editor.status.exportFailed', { error: errorText(e) }));
             return;
@@ -4048,7 +4049,7 @@ export class TikzModal extends Modal implements PanelHost {
         }
         try {
             // 2x for a sharper result on Hi-DPI displays.
-            const pngBlob = await svgToPng(clone, 2, this.plugin?.data.imageBackground === 'white' ? '#ffffff' : undefined);
+            const pngBlob = await chartPng(clone, () => this.prepareSvgForExport(), 2, this.plugin?.data.imageBackground === 'white' ? '#ffffff' : undefined);
             // Older lib.dom.d.ts in this toolchain requires Promise<Blob>; the runtime accepts a Blob too.
             await navigator.clipboard.write([new ClipboardItem({ 'image/png': Promise.resolve(pngBlob) })]);
             this.flashButton(button, t('common.copied'));

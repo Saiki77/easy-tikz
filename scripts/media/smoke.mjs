@@ -1139,6 +1139,59 @@ if (started) {
             return 'a, b and h made and undone';
         });
 
+        // 6.3.2 (issue 13): Copy PNG drew $...$ labels as plain text in the theme font; now they keep MathJax's TeX font.
+        await check('Copy PNG (6.3.2): $...$ labels keep the TeX font of the preview', async () => {
+            const text = ['show x from -3 to 3 and y from -1 to 9', 'title "Weights $\\alpha_{ij} = \\frac{1}{2}$"', 'xlabel Key $j$', 'ylabel $\\alpha_{ij}$', 'plot $f(x) = x^2$ in teal, thick', 'write "$\\sum_{k=1}^{n} x_k^2$" at (1.5, 6)'].join('\n');
+            await obs.openEditor({ chart: TEXT.parseChartText(text).data });
+            const got = await obs.call(async () => {
+                // The clipboard of this computer stays untouched: write is answered here. The pictures drawn are counted.
+                const pictures = [];
+                const serialize = XMLSerializer.prototype.serializeToString;
+                XMLSerializer.prototype.serializeToString = function (node) {
+                    const s = serialize.call(this, node);
+                    if (node && node.tagName === 'svg') pictures.push(s);
+                    return s;
+                };
+                const write = navigator.clipboard.write;
+                let item = null;
+                navigator.clipboard.write = (items) => {
+                    item = items[0];
+                    return Promise.resolve();
+                };
+                try {
+                    const m = window.__etzMedia.editor();
+                    const shown = m.modalEl.querySelectorAll('foreignObject[data-export-text]').length;
+                    const button = Array.from(m.modalEl.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Copy PNG');
+                    if (!button) return { error: 'the editor has no Copy PNG button' };
+                    button.click();
+                    for (let i = 0; i < 100 && !item; i++) await new Promise((r) => setTimeout(r, 50));
+                    if (!item) return { error: 'Copy PNG copied nothing' };
+                    const blob = await item.getType('image/png');
+                    const bitmap = await createImageBitmap(blob);
+                    const svg = m.modalEl.querySelector('foreignObject[data-export-text]').ownerSVGElement;
+                    return {
+                        shown,
+                        size: `${bitmap.width}x${bitmap.height}`,
+                        want: `${Math.round(parseFloat(svg.getAttribute('width')) * 2)}x${Math.round(parseFloat(svg.getAttribute('height')) * 2)}`,
+                        bytes: blob.size,
+                        pictures: pictures.map((s) => ({ labels: (s.match(/<foreignObject[^>]*data-export-text/g) || []).length, mjx: (s.match(/<mjx-container/g) || []).length, fonts: (s.match(/url\("?data:/g) || []).length, appUrls: (s.match(/url\("?app:/g) || []).length })),
+                    };
+                } finally {
+                    navigator.clipboard.write = write;
+                    XMLSerializer.prototype.serializeToString = serialize;
+                }
+            });
+            assert(!got.error, got.error);
+            assert(got.shown === 4, `the preview shows ${got.shown} math labels, not 4`);
+            assert(got.pictures.length === 1, `${got.pictures.length} pictures were drawn (2: the TeX picture failed and the plain one was copied)`);
+            const [p] = got.pictures;
+            assert(p.labels === 4 && p.mjx >= 4, `the PNG has ${p.labels} math labels (${p.mjx} MathJax elements), not 4`);
+            assert(p.fonts >= 2 && p.appUrls === 0, `the PNG carries ${p.fonts} fonts as data and ${p.appUrls} links to the app's files`);
+            assert(got.size === got.want && got.bytes > 5000, `the PNG is ${got.size} (${got.bytes} bytes), not ${got.want}`);
+            await obs.closeEditor();
+            return `${p.labels} labels in MathJax, ${p.fonts} fonts, ${got.size}`;
+        });
+
         // Notes: insert, render, sliders, edit from the note, save back.
         const note = 'Smoke test';
         let inserted = null;
@@ -2868,6 +2921,30 @@ if (started) {
             assert(r.ok && r.image && r.image.mimeType === 'image/png', 'no image came back');
             const bytes = Buffer.from(r.image.base64, 'base64');
             assert(bytes.length > 5000 && bytes.slice(1, 4).toString() === 'PNG', `not a PNG (${bytes.length} bytes)`);
+        });
+
+        await check('AI access (6.3.2): render_chart draws $...$ labels in the TeX font, as the note does', async () => {
+            await obs.call(() => {
+                window.__etzPictures = [];
+                window.__etzSerialize = XMLSerializer.prototype.serializeToString;
+                XMLSerializer.prototype.serializeToString = function (node) {
+                    const s = window.__etzSerialize.call(this, node);
+                    if (node && node.tagName === 'svg') window.__etzPictures.push(s);
+                    return s;
+                };
+            });
+            let r;
+            let pictures = [];
+            try {
+                r = await aiTool('render_chart', { chart: 'show x from -3 to 3 and y from -1 to 9\ntitle "$\\alpha_{ij} = \\frac{1}{2}$"\nplot $f(x) = x^2$' });
+            } finally {
+                pictures = await obs.call(() => {
+                    XMLSerializer.prototype.serializeToString = window.__etzSerialize;
+                    return window.__etzPictures.map((s) => ({ labels: (s.match(/<foreignObject[^>]*data-export-text/g) || []).length, fonts: (s.match(/url\("?data:/g) || []).length }));
+                });
+            }
+            assert(r.ok && r.image && r.image.mimeType === 'image/png', 'no image came back');
+            assert(pictures.length === 1 && pictures[0].labels >= 1 && pictures[0].fonts >= 1, `the pictures drawn: ${JSON.stringify(pictures)}`);
         });
 
         await check('AI access: add_chart writes the chart into a note, which renders it', async () => {

@@ -556,7 +556,7 @@ The preview and the export draw the same scene, so what you see is what pgfplots
 - **Steps and motion (6.0):** the export draws the last step, and with the line `frames` every step side by side. Moving objects are drawn at their still frame. Sums are written out term by term.
 - **Pictures (6.0):** a coloured plane or a bifurcation diagram is a PNG beside the `.tex` file (`ddplot graphics`); Copy LaTeX saves it in the note's attachment folder.
 
-The editor's **Copy SVG** and **Copy PNG** buttons serialize the live preview with theme colours already resolved.
+The editor's **Copy SVG** and **Copy PNG** buttons serialize the live preview with theme colours already resolved. Copy PNG draws `$...$` labels in MathJax's TeX font, as the preview does (6.3.2); Copy SVG and the SVG files write them as plain text, which other programs can show.
 
 **Charts as SVG files (5.0).** With the setting **Charts as SVG files** on, every chart of a note also lives as an SVG file in your attachment folder, named after the note (`Week 3 · chart 1.svg`, numbered from the top), with a white background and the light theme's colours. The files follow the note: a short time after a change, the plugin writes the files whose picture changed, with the sliders at their saved values. Obsidian Publish, GitHub and other apps show such a file where the plugin does not run: embed it with `![[Week 3 · chart 1.svg]]`. The command **Save the charts of this note as SVG files** writes them at once, also with the setting off. The plugin never deletes a file.
 
