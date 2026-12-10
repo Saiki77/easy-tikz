@@ -132,4 +132,4 @@ The Help tab starts with Start here and New in 6, then 79 short guides by topic.
 
 **Privacy:** nothing goes to the internet, and there is no telemetry. The one exception: the 6.0 film in What's new loads from YouTube (`youtube-nocookie.com`) when you press Play, and not before. AI access (off by default) answers on `127.0.0.1` only, with your token. [All details](docs/reference.md#privacy-and-permissions)
 
-[MIT](LICENSE.md) · [Developing Easy Graphs Charts and TikZ](docs/development.md)
+[MIT](LICENSE.md) · [Developing Easy Graphs Charts and TikZ](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Getting help](SUPPORT.md)

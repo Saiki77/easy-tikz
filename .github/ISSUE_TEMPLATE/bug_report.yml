@@ -1,0 +1,102 @@
+name: Bug report
+description: Something does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. First check that you have the latest version: Settings › Community plugins › Check for updates.
+        A question that is not a bug goes to [Discussions](https://github.com/Saiki77/easy-tikz/discussions). A security problem goes to a [private report](https://github.com/Saiki77/easy-tikz/security), not here.
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Settings › Community plugins, under "Easy Graphs Charts and TikZ".
+      placeholder: "6.3.3"
+    validations:
+      required: true
+
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: Settings › General › Current version.
+      placeholder: "1.13.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - iOS or iPadOS
+        - Android
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - A chart in a note (Reading view)
+        - A chart in a note (Live Preview)
+        - The chart editor
+        - The card of a formula in a note
+        - The export (Copy LaTeX, PNG or SVG)
+        - A Python block
+        - AI access (MCP)
+        - Settings
+        - Somewhere else
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw. A screenshot helps a lot.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The steps that show the problem.
+      placeholder: |
+        1. Open a note with the chart below.
+        2. Click the chart.
+        3. ...
+
+  - type: textarea
+    id: chart
+    attributes:
+      label: The chart or the formula
+      description: Paste the whole code block of the chart, with its first and last lines (the three backticks), or the formula of the note.
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors in the console
+      description: "Open the developer console (Cmd+Option+I on macOS, Ctrl+Shift+I on Windows and Linux), click Console, and copy the red lines."
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the open and closed issues for this problem.
+          required: true

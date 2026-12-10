@@ -1,0 +1,53 @@
+name: Feature request
+description: An idea for something new, or a way to make something better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the idea. If you only want to talk about it first, start a [discussion](https://github.com/Saiki77/easy-tikz/discussions).
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to draw or do?
+      description: The math, the course or the note it is for. Say what you want to show, not only which button you want.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it look?
+      description: Chart lines you would like to write, a sketch, or a picture from a book, GeoGebra or Desmos.
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?
+      description: How you solve it now, and what is hard about it.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the plugin?
+      multiple: true
+      options:
+        - The chart language
+        - The chart editor
+        - Formulas in notes (hover cards)
+        - Charts in notes (layout, sliders)
+        - 3D
+        - The export (LaTeX, PNG, SVG)
+        - Python blocks
+        - AI access (MCP)
+        - Translations
+        - Something else
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the open and closed issues for this idea.
+          required: true

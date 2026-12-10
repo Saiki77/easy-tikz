@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Saiki77/easy-tikz/discussions
+    about: Ask how to draw something, share a chart, or talk about an idea.
+  - name: Guides
+    url: https://github.com/Saiki77/easy-tikz/blob/main/docs/guides/README.md
+    about: Step-by-step guides with pictures (the same as the Help tab of the editor).
+  - name: Reference
+    url: https://github.com/Saiki77/easy-tikz/blob/main/docs/reference.md
+    about: Every chart word, setting and command.
+  - name: Security problem
+    url: https://github.com/Saiki77/easy-tikz/security
+    about: Report it privately (Report a vulnerability), not in an issue.
