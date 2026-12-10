@@ -211,6 +211,8 @@ const DERIVED_RE = /^(.+)_(x|y|z|val|n)(\d*)$/;
 const VARIABLE_NAMES = ['x', 'y', 'z', 't', 'theta', 'θ'];
 const PARAMETRIC_VARS = ['t', 'x'];
 const POLAR_VARS = ['theta', 'θ', 'x', 't'];
+/** 6.3.3: the angle of a polar curve as German and physics texts write it, r(φ): the angle too, unless the chart has the name for something else (a slider phi). \varphi and \phi read as phi (latex.ts). */
+const POLAR_ANGLES = ['phi', 'φ', 'ϕ'];
 const EMPTY_LOCALS: Record<string, number> = Object.freeze({});
 
 /** Non-finite value where a number is required (validation may accept it for unset derived names). */
@@ -1262,7 +1264,7 @@ export class MathContext {
         if (field === 'value') vars = [];
         else if (field === 'fn2') vars = [this.aliases[0], this.aliases[1]];
         else if (fnKind === 'parametric') vars = [PARAMETRIC_VARS];
-        else if (fnKind === 'polar') vars = [POLAR_VARS];
+        else if (fnKind === 'polar') vars = [[...POLAR_VARS, ...POLAR_ANGLES.filter((n) => !this.paramIndex.has(n) && !this.byName.has(n) && !this.derived.has(n) && !this.toolSet.has(n) && !this.letTable.has(n))]];
         else vars = [this.aliases[0]];
         const usable = new Set(vars.flat());
         const localSet = new Set(locals || []);

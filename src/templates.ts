@@ -133,6 +133,12 @@ export interface PluginData {
     formulaHover: boolean;
     /** A dotted line under the formulas of a note that have a chart (5.0). */
     formulaMarks: boolean;
+    /** 6.3.3: how those formulas are marked: the dotted line under them (default), or a highlight behind them. */
+    formulaMarkStyle: 'underline' | 'highlight';
+    /** 6.3.3: the colour of the highlight: '' for the theme's accent, or a colour of the user's own (#rrggbb). */
+    formulaMarkColour: string;
+    /** 6.3.3: the highlight has round corners (default) or square ones. */
+    formulaMarkRound: boolean;
     /** A slider for each letter of the formula in its chart (5.0). */
     formulaSliders: boolean;
     /** Which formulas get a chart (6.2): smart, the formula recognition network (default); rules, the checks of 6.1. */
@@ -192,6 +198,9 @@ export const DEFAULT_PLUGIN_DATA: PluginData = {
     stepEntrances: true,
     formulaHover: true,
     formulaMarks: true,
+    formulaMarkStyle: 'underline',
+    formulaMarkColour: '',
+    formulaMarkRound: true,
     formulaSliders: true,
     formulaRecognition: 'smart',
     formulaDefault: null,

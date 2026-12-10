@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.3] - 2026-12-10
+
+Formulas highlighted your way, and polish for the formulas of a note, polar curves and 3D points.
+
+### Added
+
+- **Formula highlight style.** Formulas of a note that have a chart are marked with a dotted line. A new setting, **Formula highlight style**, makes it a highlight: a tint behind the formula, as a marker makes, as high as a line of text and as far as a taller formula (a vector, a fraction) reaches. **Highlight colour** takes the accent colour of your theme or a colour of your own, and **Rounded highlight corners** gives round or square corners. The three settings apply at once, in Reading view and Live Preview, and show under **Highlight formulas in notes**. The highlight takes no room in the text.
+
+### Fixed
+
+- **The card of the next formula.** With the card of one formula open, the pointer on the next formula of the same line opened no card (the third one opened again, and so on): the close of the first card took the open of the second with it. Each formula now opens its own card, in Reading view and Live Preview.
+- **The dotted line under formulas** (the setting **Highlight formulas in notes**) sat on the bottom edge of MathJax's box: 9 to 10 px under an inline formula, on the ink of a block formula, and through the lower part of an inline `\dfrac`. Each formula is now measured: the line is just under its baseline, as a text underline, so plain formulas of one text line have their lines at one height, and a formula that reaches lower (a vector, a matrix, a fraction, a sum) has its line under its own lowest part. The line takes no room, and it keeps its place when the text is zoomed.
+- **Polar curves in φ.** A polar formula written with φ, as German and physics texts write the angle, drew a wrong chart or none: `$r = 1 + \cos(\varphi)$` gave a circle with a slider phi, `$r(\varphi) = 2\varphi$` had no card, and in `$r = 2a\cos(\varphi)$` the letter a was taken for the variable. They are polar curves now, with a as a slider. In chart lines `plot r(phi) = 1 + cos(phi)`, `plot $r(\varphi) = ...$` and `plot r = 1 + cos(phi)` draw a polar curve (before: an error, or nothing), and the polar fields of the editor take `phi` as the angle. A chart that has a slider phi keeps it as a slider.
+- **A formula in x and y in an empty editor.** `x^2 + y^2`, `f(x, y) = x^2 + y^2` or `z = x^2 + y^2` typed into the start field of a new 2D chart stayed in 2D, with "y is not available here". Enter now switches the chart to 3D and draws the surface.
+- **3D points behind a surface.** Every point of a 3D chart was painted over all surfaces, also a point inside a hill. The dots now take their place in the depth order (as the marked extrema of 6.3 do), so a surface in front of a point covers it, and a see-through surface shows it faintly. The labels stay on top. The LaTeX export draws the hidden points before the surfaces, for the same picture.
+
 ## [6.3.2] - 2026-12-05
 
 ### Fixed

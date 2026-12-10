@@ -39,7 +39,7 @@ import {
     tintsAt,
 } from './scene';
 import { sampleCurve, tickValues } from './util';
-import { boxFactors, screenCamera, screenPoint } from './box3d';
+import { boxFactors, hiddenBySurface, screenCamera, screenPoint } from './box3d';
 import { EXTREMUM_RADIUS, KIND_COLOUR, LabelSide, criticalLabel, placeLabels, surfaceExtrema } from './extrema3d'; // 6.3
 import { AxisTicks, Tick, TickAxis, autoTickSteps, axisTicks, tickOptions } from './ticks';
 // 6.1 clean look
@@ -1597,9 +1597,11 @@ export function generateTikz3D(settings: SettingsManager, ctx: MathContext): str
         const cmd = planeCmd(plane, box, colors);
         if (cmd) planes.push(cmd);
     }
-    const body = surfacesAndPlanes(surfaces, planes, camera, box);
+    // 6.3.3: the points a surface hides from the viewer come before the surfaces, so the surfaces cover them as in the preview.
+    const behind = hiddenPoints(scene, surfaces, box, camera);
+    const body = [...pointCmds(scene, box, colors, behind, true), ...surfacesAndPlanes(surfaces, planes, camera, box)];
     body.push(...extremaCmds(config, ctx, box, colors)); // 6.3
-    body.push(...pointCmds(scene, box, colors));
+    body.push(...pointCmds(scene, box, colors, behind, false));
     body.push(...segmentCmds(scene, box, colors));
     body.push(...annotationCmds3D(config, ctx, box, colors, camera));
 
@@ -2033,19 +2035,43 @@ function planeCmd(plane: Scene3D['planes'][number], box: Box, colors: ColorSet):
     return { axis: plane.axis, value: v, line: `\\addplot3[${opts.join(', ')}] coordinates {${corners.join(' ')}};` };
 }
 
-function pointCmds(scene: Scene3D, box: Box, colors: ColorSet): string[] {
+type ScenePoint3D = NonNullable<Scene3D['points']>[number];
+
+/**
+ * 6.3.3: the points a filled surface hides from the viewer (box3d.ts
+ * hiddenBySurface). A mesh is see-through and hides nothing. The test
+ * starts about two facets of the coarsest surface off the point, as the
+ * preview's depth order does.
+ */
+function hiddenPoints(scene: Scene3D, surfaces: SurfaceSpec[], box: Box, camera: Camera3D): Set<ScenePoint3D> {
+    const out = new Set<ScenePoint3D>();
+    const filled = surfaces.filter((s) => s.fn && s.style[0] !== 'mesh');
+    if (!filled.length) return out;
+    const near = 5 / Math.max(4, Math.min(...filled.map((s) => Math.round(s.samples) || 40)));
+    for (const p of scene.points || []) {
+        const at: [number, number, number] = [p.x, p.y, p.z];
+        if (p.bare || !in3D(at, box, 0)) continue;
+        if (hiddenBySurface(at, filled, box, camera.factors, camera.toViewer, near)) out.add(p);
+    }
+    return out;
+}
+
+/** The points: `behind` true gives the marks of the points a surface hides (drawn before the surfaces); false the other marks and all labels (the labels stay on top, as in the preview). */
+function pointCmds(scene: Scene3D, box: Box, colors: ColorSet, hidden: ReadonlySet<ScenePoint3D>, behind: boolean): string[] {
     const out: string[] = [];
     for (const p of scene.points || []) {
         const at: [number, number, number] = [p.x, p.y, p.z];
         if (!in3D(at, box, 0)) continue;
+        if (behind && !hidden.has(p)) continue;
         const c = colors.use(p.color);
         const size = MARK_SIZE[p.size] || MARK_SIZE.normal;
         // 6.0 A: a bare point is its label alone.
-        if (!p.bare) out.push(`\\addplot3[only marks, mark=*, mark size=${size}, ${c}, forget plot] coordinates {${tuple3(at)}};`);
+        if (!p.bare && behind === hidden.has(p)) out.push(`\\addplot3[only marks, mark=*, mark size=${size}, ${c}, forget plot] coordinates {${tuple3(at)}};`);
+        if (behind) continue;
         const label = labelText(p.label || '');
         if (label) out.push(`\\node[${c}, anchor=south west, font=${FONT.small}] at (axis cs:${tuple3(at).slice(1)} {${label}};`);
     }
-    return out.length ? ['% points', ...out] : [];
+    return out.length ? [behind ? '% points behind a surface' : '% points', ...out] : [];
 }
 
 /** 6.3: the node anchor of a label on each side of its point (the anchor faces the point). */

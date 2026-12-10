@@ -186,6 +186,8 @@ function prepared(part: string): { tex: string; vector: boolean; axis?: string; 
     // i alone is the imaginary unit (e^{ix}): no chart of real numbers.
     if (names.has('i')) return null;
     if (names.has('x') || names.has('y') || names.has('theta')) return { tex: split, vector: axes !== tex, axisNames: axisNamesOf(tex) };
+    // 6.3.3: r = 2a\cos\varphi is a polar curve in φ: a stays a letter of it (it was taken for the variable and written as x).
+    if (names.has('phi') && /^\s*r\s*(?:\(|=)/.test(split)) return { tex: split, vector: false };
     // No x and no y (\frac{2n^2 + n + 1}{3n^2 + 2}, s(t) = ...): n, t or k, or the only letter, is the variable.
     const letters = [...names].filter((n) => /^[A-Za-df-hj-qs-z]$/.test(n));
     const variable = OTHER_VARIABLES.find((l) => names.has(l)) ?? (letters.length === 1 ? letters[0] : null);
@@ -218,11 +220,14 @@ const FUNCTION_HEAD = /^(?:y|([A-Za-z][A-Za-z0-9_]*)\s*(?:\^\s*\{\s*-\s*1\s*\})?
 const INVERSE = /[A-Za-z]\s*\^\s*\{\s*-\s*1\s*\}\s*\(/;
 /** A head of a function of x and y: z, f(x, y). */
 const SURFACE_HEAD = /^(?:z|[A-Za-z][A-Za-z0-9_]*\s*'*\s*\(\s*x\s*,\s*y\s*\))$/;
-/** A head of a polar curve: r, r(θ). */
-const POLAR_HEAD = /^r(?:\s*\(\s*\\?theta\s*\))?$/;
+/** A head of a polar curve: r, r(θ); 6.3.3: r(φ), as German and physics texts write the angle. */
+const POLAR_HEAD = /^r(?:\s*\(\s*(\\?theta|\\(?:var)?phi|[θφϕ])\s*\))?$/;
+/** The angle written as phi. */
+const PHI = /\\(?:var)?phi(?![A-Za-z])|[φϕ]/;
+const THETA = /\\(?:var)?theta(?![A-Za-z])|θ/;
 
 /** What one prepared formula draws, with the formula to plot (its right side, or all of it); 6.0 B: and the note's name of a function (g(x) = ...: g). */
-function kindOf(tex: string, vector = false): { kind: FormulaKind; body: string; name?: string } | null {
+function kindOf(tex: string, vector = false): { kind: FormulaKind; body: string; name?: string; angle?: string } | null {
     const names = namesOf(tex);
     const usesX = names.has('x');
     const usesY = names.has('y');
@@ -246,7 +251,12 @@ function kindOf(tex: string, vector = false): { kind: FormulaKind; body: string;
             return own && !RESERVED_NAMES.has(own[1]) ? { kind: 'function', body: right, name: own[1] } : { kind: 'function', body: right };
         }
         if (/^y$/.test(right) && !namesOf(left).has('y')) return { kind: 'function', body: left };
-        if (POLAR_HEAD.test(left)) return { kind: 'polar', body: right };
+        const polar = POLAR_HEAD.exec(left);
+        if (polar) {
+            // 6.3.3: the angle as the formula writes it: φ in the head, or in a body without θ (before, φ became a slider and the curve a circle).
+            const angle = polar[1] && PHI.test(polar[1]) ? polar[1] : !THETA.test(right) ? PHI.exec(right)?.[0] : undefined;
+            return { kind: 'polar', body: right, ...(angle ? { angle } : {}) };
+        }
         return usesX || usesY ? { kind: 'equation', body: tex } : null;
     }
     if (INVERSE.test(tex)) return null;
@@ -290,7 +300,7 @@ export function readChart(texIn: string, row?: number): ChartParse | null {
         .map((p) => (p ? { tex: p.tex, axis: p.axis, vector: p.vector, axisNames: p.axisNames, found: kindOf(p.tex, p.vector) } : null))
         // n = 5 gives a value, not a curve: an equation in another variable has no chart.
         .filter(
-            (x): x is { tex: string; axis: string | undefined; vector: boolean; axisNames: { x?: string; y?: string } | undefined; found: { kind: FormulaKind; body: string; name?: string } } =>
+            (x): x is { tex: string; axis: string | undefined; vector: boolean; axisNames: { x?: string; y?: string } | undefined; found: { kind: FormulaKind; body: string; name?: string; angle?: string } } =>
                 !!x && !!x.found && !(x.axis && x.found.kind === 'equation')
         );
     if (!parts.length) return null;
@@ -314,7 +324,7 @@ export function readChart(texIn: string, row?: number): ChartParse | null {
         case 'surface':
             return { kind: 'surface', body: own(first.body), ...variables };
         case 'polar':
-            return { kind: 'polar', body: first.body };
+            return { kind: 'polar', body: first.body, ...(first.angle ? { variable: first.angle } : {}) };
         case 'region':
             return { kind: 'region', condition: own(first.body), ...variables };
         default:
@@ -656,6 +666,25 @@ export function chartable(tex: string, row?: number): boolean {
     if (chartableMemo.size > 500) chartableMemo.clear();
     chartableMemo.set(key, ok);
     return ok;
+}
+
+/**
+ * 6.3.3: the formula of a surface typed where a 2D chart takes a function
+ * (the start field of an empty editor): x^2 + y^2, f(x, y) = x^2 + y^2 or
+ * z = x^2 + y^2. Its body (what a surface card holds), or null for anything
+ * else: a formula a function takes (x^2, a*x with a slider a), or one that
+ * is no formula in x and y either (its error then shows as before).
+ * `isFunction` and `isSurface` are the chart's own checks of a body in one
+ * and in two variables.
+ */
+export function surfaceBody(src: string, isFunction: (body: string) => boolean, isSurface: (body: string) => boolean): string | null {
+    const text = src.trim();
+    const head = /^(?:[A-Za-z][A-Za-z0-9_]*\s*\(\s*x\s*,\s*y\s*\)|z)\s*=\s*(.+)$/.exec(text);
+    const body = (head ? head[1] : text).trim();
+    if (!body) return null;
+    // Without a head, a formula that a function takes stays a function.
+    if (!head && isFunction(body)) return null;
+    return isSurface(body) ? body : null;
 }
 
 const parseMemo = new Map<string, boolean>();

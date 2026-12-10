@@ -44,6 +44,8 @@ import { LinearHoverCard, LinearHoverKind, linearHoverCard, linearHoverKind, not
 // 6.0 E: recurrences, sums and functions of z (src/iterate/hover.ts).
 import { IterateHoverCard, IterateHoverKind, iterateHoverCard } from '../iterate/hover';
 // 6.2: formula recognition, the network that decides which card a formula opens (src/notes6/recognize).
+// 6.3.3: where the dotted line under a formula goes.
+import { fillBox, lineUnder } from '../notes6/line';
 import { recognizeCached } from '../notes6/recognize';
 import { NoteContext, formulaContext, noteFacts, noteVectors } from '../notes6/recognize/context';
 import { definedFunctions, groupOf, noteDomains } from '../notes6/recognize/adapt';
@@ -376,6 +378,17 @@ export class FormulaHover {
 
     close(): void {
         this.cancelOpen();
+        this.dismiss();
+    }
+
+    /**
+     * The card goes. 6.3.3: the card that waits to open for another formula
+     * still opens. The pointer went from one formula to the next of the line:
+     * the first card closes after CLOSE_MS, the next opens after OPEN_MS, and
+     * the close came first and took the open with it (no card for the second
+     * formula, then the third opened again).
+     */
+    private dismiss(): void {
         this.cancelClose();
         this.lit?.removeClass('etz-formula-open');
         this.lit = null;
@@ -398,7 +411,7 @@ export class FormulaHover {
 
     private scheduleClose() {
         if (this.closeTimer !== null || this.held) return;
-        this.closeTimer = window.setTimeout(() => this.close(), CLOSE_MS);
+        this.closeTimer = window.setTimeout(() => this.dismiss(), CLOSE_MS);
     }
 
     /** The formula an element shows: from Reading view's marks, or from the editor in Live Preview. */
@@ -1060,6 +1073,75 @@ function markMath(math: HTMLElement, tex: string | null, ctx: NoteContext | unde
     }
     // 6.0 B: sets, maps, conditions, intervals, Jensen and epigraphs open a card too; 6.0 D: matrices; 6.0 E: recurrences, sums and functions of z.
     math.dataset.etzMark = has(undefined, tex) ? '1' : '0';
+    if (math.dataset.etzMark === '1') placeLine(math);
+}
+
+/** 6.3.3: where the dotted line of a marked formula goes (src/notes6/line.ts has the rule). What MathJax draws ink with: its characters (their boxes are the glyphs' height and depth) and fraction lines. */
+const INK = 'mjx-c, mjx-line';
+
+/** One observer per window: a formula is measured when it has a box (a section is tagged before it is in the note, a tab may be hidden). */
+const lineWatch = new WeakMap<Window, IntersectionObserver>();
+
+function placeLine(math: HTMLElement): void {
+    // The observer of the formula's own window (a note in a second window).
+    const win = math.win;
+    const Observer = (win as unknown as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+    if (typeof Observer !== 'function') return;
+    let io = lineWatch.get(win);
+    if (!io) {
+        io = new Observer((entries, self) => {
+            measureLines(
+                entries.filter((e) => e.boundingClientRect.height > 0).map((e) => e.target as HTMLElement),
+                self
+            );
+        });
+        lineWatch.set(win, io);
+    }
+    // Observed again: the observer reports its box anew (MathJax may have drawn the formula since).
+    io.unobserve(math);
+    io.observe(math);
+}
+
+/** Measure the formulas together (one layout): a probe on each baseline, all boxes read, then all lines set. */
+function measureLines(maths: HTMLElement[], io: IntersectionObserver): void {
+    const jobs: Array<{ mm: HTMLElement; probe: HTMLElement }> = [];
+    for (const math of maths) {
+        const mm = math.querySelector<HTMLElement>('mjx-math');
+        if (!mm) continue; // not drawn yet: markMath comes again when it is
+        io.unobserve(math);
+        if (math.dataset.etzMark !== '1') continue;
+        // Measured again (the note's formulas are marked anew): MathJax's own box first, without the room of the time before.
+        mm.removeClass('etz-line-room');
+        jobs.push({ mm, probe: mm.createSpan({ cls: 'etz-formula-baseline' }) });
+    }
+    const read = jobs.map(({ mm, probe }) => {
+        // An inline formula broken over two lines has a box per line: the last one holds the probe.
+        const boxes = mm.getClientRects();
+        const box = boxes.length ? boxes[boxes.length - 1] : mm.getBoundingClientRect();
+        const base = probe.getBoundingClientRect().bottom;
+        const style = mm.win.getComputedStyle(mm);
+        let ink = base;
+        let inkTop = base;
+        for (const g of Array.from(mm.querySelectorAll(INK))) {
+            const r = g.getBoundingClientRect();
+            if (!(r.width > 0 && r.height > 0)) continue;
+            if (r.bottom > ink) ink = r.bottom;
+            if (r.top < inkTop) inkTop = r.top;
+        }
+        return { top: box.top, bottom: box.bottom, height: box.height, base, ink, inkTop, size: parseFloat(style.fontSize) || 16, pad: parseFloat(style.paddingBottom) || 0, wrapped: boxes.length > 1 };
+    });
+    jobs.forEach(({ mm, probe }, i) => {
+        probe.remove();
+        const m = read[i];
+        if (!(m.height > 0) || !(m.base > m.top)) return;
+        const line = lineUnder(m);
+        // The highlight (the setting Formula highlight style) around the same ink.
+        const fill = fillBox(m);
+        mm.setCssProps({ '--etz-line-y': `${line.y.toFixed(3)}em`, '--etz-line-room': `${line.room.toFixed(3)}em`, '--etz-fill-top': `${fill.top.toFixed(3)}em`, '--etz-fill-bottom': `${fill.bottom.toFixed(3)}em` });
+        mm.toggleClass('etz-line-room', line.deep);
+        // A formula broken over two lines of text: its highlight is the box of each part (formula.css).
+        mm.toggleClass('etz-fill-wrap', m.wrapped);
+    });
 }
 
 /** The editor of a formula in Live Preview: a table's cells and a callout have editors of their own, the note's editor is the one around them. */

@@ -1324,7 +1324,7 @@ export class TikzModal extends Modal implements PanelHost {
         this.updateEmptyHint();
     }
 
-    private setDimension(is3D: boolean) {
+    setDimension(is3D: boolean) {
         if (is3D === this.is3D()) return;
         closeAllPopovers();
         this.dock?.stopAnimations();

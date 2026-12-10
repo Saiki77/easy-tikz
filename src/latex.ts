@@ -445,5 +445,8 @@ export function stripMathDollars(line: string, names?: ReadonlySet<string>): str
     if (math) out += formula;
     // r(\theta) heads a polar curve as r(theta) does (not inside a command run such as \cos\theta), outside
     // quoted text: a label "$\theta$" keeps its LaTeX (5.2.1).
-    return out.replace(/("(?:[^"\\]|\\.)*")|[^"]+/g, (part: string, q?: string) => (q ? part : part.replace(/(?<![A-Za-z])\\theta\b/g, 'theta')));
+    // 6.3.3: r(\varphi) and r(\phi) head a polar curve too (the head only: a body keeps its \varphi).
+    return out
+        .replace(/("(?:[^"\\]|\\.)*")|[^"]+/g, (part: string, q?: string) => (q ? part : part.replace(/(?<![A-Za-z])\\theta\b/g, 'theta')))
+        .replace(/^(\s*(?:[A-Za-z]+\s+)*[A-Za-z][A-Za-z0-9_]*\s*\(\s*)\\(?:var)?phi(\s*\)\s*=(?!=))/, '$1phi$2');
 }

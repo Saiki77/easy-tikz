@@ -25,6 +25,7 @@ import { printChartText, writeChartText } from './src/text/print';
 import { applyFormulaDefault, formulaAt, formulaBlock, formulaChart } from './src/formula';
 import { parseChartText } from './src/text/parse';
 import { FormulaHover } from './src/ui/formulaHover';
+import { DEFAULT_MARK_COLOUR, markColour } from './src/notes6/line'; // 6.3.3
 import { recognitionSetting } from './src/notes6/recognize/decide';
 import { SvgFiles } from './src/svgFiles';
 import { GLIDE_MS, PopIn, PopInState, drawnNames, ease, glides, mixCharts, reducedMotion } from './src/motion';
@@ -499,7 +500,10 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         // Windows that were open before the plugin loaded (turned on or updated with a window of notes open).
         this.app.workspace.onLayoutReady(() => this.app.workspace.iterateAllLeaves((leaf) => this.applyFormulaMarks(leaf.view.containerEl.ownerDocument)));
         this.register(() => {
-            for (const doc of this.markDocs) doc.body.removeClass('etz-formula-marks');
+            for (const doc of this.markDocs) {
+                doc.body.removeClass('etz-formula-marks', 'etz-formula-fill', 'etz-formula-square');
+                doc.body.setCssProps({ '--etz-mark-colour': '' });
+            }
         });
         const hoverIn = (doc: Document) => {
             this.registerDomEvent(doc, 'mouseover', (e) => hover.over(e));
@@ -719,11 +723,22 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         for (const d of this.markDocs) this.formulaHover?.refresh(d);
     }
 
-    /** The setting Highlight formulas in notes (with Charts for formulas on): a dotted line under formulas with a chart. */
+    /**
+     * The setting Highlight formulas in notes (with Charts for formulas on): a dotted line under formulas with a chart.
+     * 6.3.3: or a highlight behind them (Formula highlight style), in the theme's accent or a colour of the user's own,
+     * with round or square corners. Classes and one colour on the body of each window; formula.css draws them.
+     */
     applyFormulaMarks(doc?: Document) {
         if (doc) this.markDocs.add(doc);
         const on = this.data.formulaHover !== false && this.data.formulaMarks !== false;
-        for (const d of this.markDocs) d.body.toggleClass('etz-formula-marks', on);
+        const colour = markColour(this.data.formulaMarkColour);
+        for (const d of this.markDocs) {
+            d.body.toggleClass('etz-formula-marks', on);
+            d.body.toggleClass('etz-formula-fill', on && this.data.formulaMarkStyle === 'highlight');
+            d.body.toggleClass('etz-formula-square', this.data.formulaMarkRound === false);
+            // An empty value takes the colour off again: the theme's accent.
+            d.body.setCssProps({ '--etz-mark-colour': colour });
+        }
     }
 
     applyChartColours(doc?: Document) {
@@ -2805,6 +2820,56 @@ class EasyTikzSettingTab extends PluginSettingTab {
                 aliases: ['highlight', 'underline', 'mark', 'formula', 'ハイライト', '下線', '数式'],
                 control: { type: 'toggle', key: 'formulaMarks', defaultValue: true },
             },
+            // 6.3.3: how they are highlighted: the dotted line, or a highlight with its colour and corners.
+            {
+                name: t('plugin.settings.formulaMarkStyle.name'),
+                desc: t('plugin.settings.formulaMarkStyle.desc'),
+                aliases: ['highlight', 'underline', 'style', 'mark', 'formula', 'ハイライト', '下線', 'スタイル', '強調', '数式'],
+                visible: () => this.plugin.data.formulaHover !== false && this.plugin.data.formulaMarks !== false,
+                control: {
+                    type: 'dropdown',
+                    key: 'formulaMarkStyle',
+                    options: { underline: t('plugin.settings.formulaMarkStyle.underline'), highlight: t('plugin.settings.formulaMarkStyle.highlight') },
+                    defaultValue: 'underline',
+                },
+            },
+            {
+                name: t('plugin.settings.formulaMarkColour.name'),
+                desc: t('plugin.settings.formulaMarkColour.desc'),
+                aliases: ['highlight', 'colour', 'color', 'theme', 'accent', 'formula', 'ハイライト', '色', 'カラー', 'テーマ', '数式'],
+                visible: () => this.plugin.data.formulaHover !== false && this.plugin.data.formulaMarks !== false && this.plugin.data.formulaMarkStyle === 'highlight',
+                render: (setting) => {
+                    const own = markColour(this.plugin.data.formulaMarkColour);
+                    setting.addDropdown((d) =>
+                        d
+                            .addOption('theme', t('plugin.settings.formulaMarkColour.theme'))
+                            .addOption('custom', t('plugin.settings.formulaMarkColour.custom'))
+                            .setValue(own ? 'custom' : 'theme')
+                            .onChange(async (value) => {
+                                this.plugin.data.formulaMarkColour = value === 'custom' ? own || DEFAULT_MARK_COLOUR : '';
+                                this.plugin.applyFormulaMarks();
+                                await this.plugin.saveSettings();
+                                this.update();
+                            })
+                    );
+                    if (own) {
+                        setting.addColorPicker((c) =>
+                            c.setValue(own).onChange(async (value) => {
+                                this.plugin.data.formulaMarkColour = markColour(value);
+                                this.plugin.applyFormulaMarks();
+                                await this.plugin.saveSettings();
+                            })
+                        );
+                    }
+                },
+            },
+            {
+                name: t('plugin.settings.formulaMarkRound.name'),
+                desc: t('plugin.settings.formulaMarkRound.desc'),
+                aliases: ['highlight', 'rounded', 'round', 'corners', 'square', 'formula', 'ハイライト', '角', '丸', '四角', '数式'],
+                visible: () => this.plugin.data.formulaHover !== false && this.plugin.data.formulaMarks !== false && this.plugin.data.formulaMarkStyle === 'highlight',
+                control: { type: 'toggle', key: 'formulaMarkRound', defaultValue: true },
+            },
             {
                 name: t('plugin.settings.formulaSliders.name'),
                 desc: t('plugin.settings.formulaSliders.desc'),
@@ -3044,9 +3109,24 @@ class EasyTikzSettingTab extends PluginSettingTab {
             case 'formulaHover':
                 this.plugin.data.formulaHover = Boolean(value);
                 this.plugin.applyFormulaMarks();
-                break;
+                await this.plugin.saveSettings();
+                // 6.3.3: the settings of the highlight show only with it.
+                this.update();
+                return;
             case 'formulaMarks':
                 this.plugin.data.formulaMarks = Boolean(value);
+                this.plugin.applyFormulaMarks();
+                await this.plugin.saveSettings();
+                this.update();
+                return;
+            case 'formulaMarkStyle': // 6.3.3
+                this.plugin.data.formulaMarkStyle = value === 'highlight' ? 'highlight' : 'underline';
+                this.plugin.applyFormulaMarks();
+                await this.plugin.saveSettings();
+                this.update();
+                return;
+            case 'formulaMarkRound': // 6.3.3
+                this.plugin.data.formulaMarkRound = Boolean(value);
                 this.plugin.applyFormulaMarks();
                 break;
             case 'formulaSliders':

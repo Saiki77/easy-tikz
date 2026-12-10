@@ -829,7 +829,8 @@ test('envFor: the Env each field kind compiles against', () => {
     const ctx = chart({ variables: 'x1, x2' });
     assert.deepEqual(ctx.envFor('fn1').vars, [['x', 'x1']]);
     assert.deepEqual(ctx.envFor('fn1', 'parametric').vars, [['t', 'x']]);
-    assert.deepEqual(ctx.envFor('fn1', 'polar').vars, [['theta', 'θ', 'x', 't']]);
+    // 6.3.3: phi is the angle too (r(φ), as German and physics texts write it), unless the chart has the name (tests/polish633.test.ts).
+    assert.deepEqual(ctx.envFor('fn1', 'polar').vars, [['theta', 'θ', 'x', 't', 'phi', 'φ', 'ϕ']]);
     assert.deepEqual(ctx.envFor('fn2').vars, [['x', 'x1'], ['y', 'x2']]);
     assert.deepEqual(ctx.envFor('value').vars, []);
     assert.equal(ctx.envFor('fn2'), ctx.envFor('fn2'), 'cached like the private envs');

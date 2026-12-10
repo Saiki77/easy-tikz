@@ -1045,6 +1045,40 @@ if (started) {
             return `wall ${px.wall}, floor ${px.floor}`;
         });
 
+        await check('3D (6.3.3): a point inside a hill is covered by the surface, a point on top of it shows', async () => {
+            await obs.openEditor();
+            await loadClean(
+                {
+                    v: 4, dimension: true, boxAspect: 'equal', rotationX: 30, rotationZ: 45,
+                    xmin: '-2', xmax: '2', ymin: '-2', ymax: '2', zmin: '0', zmax: '4',
+                    functions3D: [{ name: 'f1', expression: '4 - x^2 - y^2', xDomain: '-2:2', yDomain: '-2:2', color: 'blue', wireframe: false, opacity: 1, samples: 40 }],
+                    tools: [
+                        { type: 'points', name: 'A', points: '(0, 0, 1)', color: 'red', size: 'large' },
+                        { type: 'points', name: 'B', points: '(0, 0, 4)', color: 'red', size: 'large' },
+                    ],
+                },
+                true
+            );
+            const px = await obs.call(() => {
+                const r = window.__etzMedia.requireEditor().renderer3d;
+                const ctx = r.canvas.getContext('2d');
+                const [kx, ky] = r.canvasScale || [window.devicePixelRatio || 1, window.devicePixelRatio || 1];
+                // How red the picture is at a point: red less blue, over 3 x 3 pixels at its centre.
+                const red = (x, y, z) => {
+                    const p = r.project(x, y, z);
+                    const d = ctx.getImageData(Math.round(p.sx * kx) - 1, Math.round(p.sy * ky) - 1, 3, 3).data;
+                    let sum = 0;
+                    for (let k = 0; k < d.length; k += 4) sum += d[k] - d[k + 2];
+                    return Math.round(sum / 9);
+                };
+                return { inside: red(0, 0, 1), top: red(0, 0, 4), marks: r.markerMarks.length };
+            });
+            assert(px.marks === 2, `the chart has ${px.marks} points`);
+            assert(px.top > 60, `the point on top of the hill is not red (${px.top})`);
+            assert(px.inside < 0, `the point inside the hill shows through the solid surface (red less blue ${px.inside}; before 6.3.3 every point was painted over the surfaces)`);
+            await obs.closeEditor();
+            return `red less blue: on top ${px.top}, inside ${px.inside}`;
+        });
         await check('3D: a box of its own lengths (Custom 1 : 2 : 0.6) in the preview, the Chart tab and a typed length', async () => {
             await obs.openEditor();
             await loadClean(
@@ -1506,6 +1540,251 @@ if (started) {
             const charts = await obs.noteCharts();
             assert(charts.length === 1 && charts[0].drawn && charts[0].issues === null, `the inserted chart: ${JSON.stringify(charts)}`);
             return `${m[1].split('\n').length} lines`;
+        });
+        // 6.3.3, polish: one card after another, the dotted line, a surface from the start field.
+        const polishNote = 'Polish 6.3.3';
+        const polishText = 'In one line: $f(x) = x^2$ and $g(x) = \\sin(x)$ and $h(x) = e^{-x}$ and $y = \\dfrac{1}{x}$.\n\n$$y = x^3 - 3x$$\n';
+        /** The drawn formulas of the open note (Reading view or Live Preview), with their centres. */
+        const polishMaths = (root) =>
+            obs.call((sel) => Array.from(document.querySelectorAll(`${sel} .math`)).map((m) => {
+                const r = m.getBoundingClientRect();
+                return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+            }), root);
+        for (const [mode, root] of [['reading', '.workspace-leaf.mod-active .markdown-reading-view'], ['live', '.workspace-leaf.mod-active .cm-content']]) {
+            await check(`formulas (6.3.3): the pointer on the next formula of a line opens its card, ${mode === 'reading' ? 'Reading view' : 'Live Preview'}`, async () => {
+                await obs.writeNote(polishNote, polishText);
+                await obs.openNote(polishNote, { mode, cursor: 'end' });
+                await obs.sleep(1200);
+                await obs.call(() => app.plugins.plugins['easy-tikz'].formulaHover.close());
+                const maths = await polishMaths(root);
+                assert(maths.length === 5, `the note shows ${maths.length} formulas`);
+                await obs.mouse.move({ x: 5, y: 5 });
+                await obs.sleep(300);
+                const took = [];
+                // Three in a row, and back to the first: the card of each, never the card before it (the cards stay open in between).
+                for (const i of [0, 1, 2, 1, 0]) {
+                    const t0 = Date.now();
+                    await obs.mouse.move(maths[i], { steps: 5 });
+                    await obs.waitFor(() => obs.call((sel, want) => {
+                        const hover = app.plugins.plugins['easy-tikz'].formulaHover;
+                        const pop = document.querySelector('.etz-formula-pop');
+                        return !!pop && !!pop.querySelector('.etz-formula-chart svg') && Array.from(document.querySelectorAll(`${sel} .math`)).indexOf(hover.target) === want;
+                    }, root, i), { timeout: 2500, message: `the card of formula ${i + 1} (the pointer came from another formula)` });
+                    took.push(Date.now() - t0);
+                    await obs.sleep(250);
+                }
+                const pops = await obs.call(() => document.querySelectorAll('.etz-formula-pop').length);
+                assert(pops === 1, `${pops} cards are open`);
+                await obs.call(() => app.plugins.plugins['easy-tikz'].formulaHover.close());
+                await obs.mouse.move({ x: 5, y: 5 });
+                return `5 cards in a row, ${Math.max(...took)} ms at most`;
+            });
+        }
+        await check('formulas (6.3.3): the dotted line is at one height under the formulas of a line, lower under a fraction, and under (not on) a block formula', async () => {
+            await obs.writeNote(polishNote, polishText);
+            await obs.openNote(polishNote, { mode: 'reading' });
+            await obs.sleep(1500);
+            const lines = await obs.call(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view .math')).map((m) => {
+                const mm = m.querySelector('mjx-math');
+                const boxes = mm.getClientRects();
+                const box = boxes[boxes.length - 1];
+                const style = getComputedStyle(mm);
+                const size = parseFloat(style.fontSize);
+                const y = parseFloat(style.getPropertyValue('--etz-line-y'));
+                let ink = -Infinity;
+                for (const c of mm.querySelectorAll('mjx-c, mjx-line')) {
+                    const r = c.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0) ink = Math.max(ink, r.bottom);
+                }
+                return { mark: m.dataset.etzMark, line: Number.isFinite(y) ? box.top + y * size : null, ink, bottom: box.bottom, image: style.backgroundImage !== 'none', position: style.backgroundPositionY };
+            }));
+            assert(lines.length === 5 && lines.every((l) => l.mark === '1' && l.image && l.line !== null), `the lines: ${JSON.stringify(lines)}`);
+            const [f, g, h, frac, block] = lines;
+            // One height for the three plain formulas of the line; the fraction's line is lower, under its ink.
+            assert(Math.abs(f.line - g.line) < 0.2 && Math.abs(f.line - h.line) < 0.2, `plain formulas: ${f.line}, ${g.line}, ${h.line}`);
+            assert(frac.line > f.line + 4, `the line under the fraction (${frac.line}) is not lower than the others (${f.line})`);
+            for (const l of lines) {
+                const under = l.line - l.ink;
+                assert(under >= 1 && under <= 4.5, `a line is ${under.toFixed(1)} px under the ink of its formula (before 6.3.3: 9 to 10 px inline, 0 px in a block): ${JSON.stringify(l)}`);
+                assert(l.line + 1.5 <= l.bottom + 0.6, `a line lies outside the box that draws it: ${JSON.stringify(l)}`);
+            }
+            return `plain ${(f.line - f.ink).toFixed(1)} px under the ink, fraction ${(frac.line - frac.ink).toFixed(1)} px, block ${(block.line - block.ink).toFixed(1)} px`;
+        });
+        await check('formula highlight (6.3.3): the settings window switches the dotted line to a highlight at once, then its corners and its colour, and back', async () => {
+            await obs.writeNote(polishNote, polishText);
+            await obs.openNote(polishNote, { mode: 'reading' });
+            await obs.sleep(1200);
+            /** What the first formula of the note shows: the body's classes and colour, its dotted line, its highlight. */
+            const look = () =>
+                obs.call(() => {
+                    const mm = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .math[data-etz-mark="1"] mjx-math');
+                    const own = getComputedStyle(mm);
+                    const fill = getComputedStyle(mm, '::before');
+                    const box = mm.getBoundingClientRect();
+                    return {
+                        classes: Array.from(document.body.classList).filter((c) => c.startsWith('etz-formula')).sort().join(' '),
+                        colour: document.body.style.getPropertyValue('--etz-mark-colour'),
+                        line: own.backgroundImage !== 'none',
+                        fill: fill.content !== 'none' ? fill.backgroundColor : '',
+                        radius: fill.borderTopLeftRadius,
+                        // The highlight is a box of its own: MathJax's box keeps its size.
+                        height: Math.round(box.height * 10) / 10,
+                    };
+                });
+            const before = await look();
+            assert(before.classes === 'etz-formula-marks' && before.line && before.fill === '', `the default look: ${JSON.stringify(before)}`);
+            await obs.call((id) => { app.setting.open(); app.setting.openTabById(id); }, PLUGIN_ID);
+            let win = null;
+            try {
+                win = await connect({ port, match: (t) => t.type === 'page' && /^Settings/.test(t.title || ''), timeout: 8000 });
+            } catch {
+                win = null;
+            }
+            assert(win, 'no settings window to click in');
+            try {
+                await win.send('Runtime.enable');
+                /** A setting of the window by its name: where its toggle is, its dropdown value, its colour. */
+                const row = (name) =>
+                    win.call((n) => {
+                        const item = Array.from(document.querySelectorAll('.setting-item')).find((x) => (x.querySelector('.setting-item-name')?.textContent || '').trim() === n);
+                        if (!item || !item.isShown()) return null;
+                        item.scrollIntoView({ block: 'center' });
+                        const box = item.querySelector('.checkbox-container');
+                        const b = box ? box.getBoundingClientRect() : null;
+                        const select = item.querySelector('select');
+                        const colour = item.querySelector('input[type="color"]');
+                        return { toggle: b ? { x: b.left + b.width / 2, y: b.top + b.height / 2, on: box.classList.contains('is-enabled') } : null, value: select ? select.value : null, options: select ? Array.from(select.options).map((o) => o.textContent) : [], colour: colour ? colour.value : null };
+                    }, name);
+                /** Pick an option of a setting's dropdown, as a person does (the change event Obsidian's dropdown listens to). */
+                const pick = (name, value) =>
+                    win.call((n, v) => {
+                        const item = Array.from(document.querySelectorAll('.setting-item')).find((x) => (x.querySelector('.setting-item-name')?.textContent || '').trim() === n);
+                        const select = item.querySelector('select');
+                        select.value = v;
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }, name, value);
+                const click = async (p) => {
+                    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await win.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
+                };
+                await obs.waitFor(async () => !!(await row('Formula highlight style')), { timeout: 5000, message: 'the setting Formula highlight style in the settings window' });
+                const style = await row('Formula highlight style');
+                assert(style.value === 'underline' && sameJson(style.options, ['Dotted underline', 'Highlight']), `the style setting: ${JSON.stringify(style)}`);
+                // The settings of the highlight show only with it.
+                assert((await row('Highlight colour')) === null && (await row('Rounded highlight corners')) === null, 'the highlight settings show with the dotted line');
+                await pick('Formula highlight style', 'highlight');
+                await obs.waitFor(async () => (await look()).classes === 'etz-formula-fill etz-formula-marks', { timeout: 3000, message: 'the highlight in the note after the choice' });
+                const filled = await look();
+                // A colour mix reads as color(srgb r g b / a): a colour that is not fully see-through.
+                const alpha = (c) => { const n = (c.match(/[\d.]+/g) || []).map(Number); return /^(?:rgba?|color)\(/.test(c) ? (n.length > 3 ? n[3] : 1) : 0; };
+                assert(!filled.line && alpha(filled.fill) > 0.05 && filled.radius !== '0px' && filled.colour === '', `the highlight: ${JSON.stringify(filled)}`);
+                assert(filled.height === before.height, `the formula's box changed with the highlight: ${before.height} to ${filled.height}`);
+                await obs.waitFor(async () => !!(await row('Highlight colour')) && !!(await row('Rounded highlight corners')), { timeout: 3000, message: 'the settings of the highlight' });
+                // Corners: a real click on the toggle.
+                const round = await row('Rounded highlight corners');
+                assert(round.toggle && round.toggle.on, `the corners toggle: ${JSON.stringify(round)}`);
+                await click(round.toggle);
+                await obs.waitFor(async () => (await look()).radius === '0px', { timeout: 3000, message: 'square corners after the click' });
+                assert((await look()).classes === 'etz-formula-fill etz-formula-marks etz-formula-square', `the classes: ${(await look()).classes}`);
+                // Colour: Theme colour, then Custom with its picker.
+                const colour = await row('Highlight colour');
+                assert(colour.value === 'theme' && colour.colour === null && sameJson(colour.options, ['Theme colour', 'Custom']), `the colour setting: ${JSON.stringify(colour)}`);
+                await pick('Highlight colour', 'custom');
+                await obs.waitFor(async () => (await look()).colour === '#f2c200', { timeout: 3000, message: 'the first colour of Custom in the note' });
+                await obs.waitFor(async () => ((await row('Highlight colour')) || {}).colour === '#f2c200', { timeout: 3000, message: 'the colour picker' });
+                const yellow = await look();
+                const rgb = (yellow.fill.match(/[\d.]+/g) || []).map(Number);
+                // color-mix gives color(srgb r g b / a) or rgba: red and green well above blue for a yellow.
+                assert(yellow.fill !== filled.fill && rgb.length >= 3 && rgb[0] > rgb[2] && rgb[1] > rgb[2], `the highlight in yellow: ${yellow.fill} (theme: ${filled.fill})`);
+                await win.call(() => {
+                    const input = document.querySelector('.setting-item input[type="color"]');
+                    input.value = '#00aa55';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+                await obs.waitFor(async () => (await look()).colour === '#00aa55', { timeout: 3000, message: 'the picked colour in the note' });
+                await obs.waitFor(() => { const d = readData() || {}; return d.formulaMarkStyle === 'highlight' && d.formulaMarkColour === '#00aa55' && d.formulaMarkRound === false; }, { timeout: 3000, message: 'data.json to hold the three settings' });
+                // The settings search finds them by their aliases.
+                const found = [];
+                for (const [q, name] of [['underline', 'Formula highlight style'], ['corners', 'Rounded highlight corners'], ['ハイライト', 'Highlight colour']]) {
+                    const hits = await win.call((q) => {
+                        const input = document.querySelector('input[type="search"]');
+                        input.value = q;
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                        return new Promise((r) => setTimeout(() => r(Array.from(document.querySelectorAll('.setting-item-name')).map((n) => (n.textContent || '').trim())), 300));
+                    }, q);
+                    assert(hits.includes(name), `the search "${q}" does not find ${name}: ${hits.slice(0, 8).join(', ')}`);
+                    found.push(q);
+                }
+                await win.call(() => {
+                    const input = document.querySelector('input[type="search"]');
+                    input.value = '';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                });
+                await obs.sleep(300);
+                // Back: Theme colour, round corners, the dotted line. The note is as before.
+                await pick('Highlight colour', 'theme');
+                await obs.waitFor(async () => (await look()).colour === '', { timeout: 3000, message: 'the theme colour again' });
+                await click((await row('Rounded highlight corners')).toggle);
+                await obs.waitFor(async () => (await look()).radius !== '0px', { timeout: 3000, message: 'round corners again' });
+                await pick('Formula highlight style', 'underline');
+                await obs.waitFor(async () => (await look()).classes === 'etz-formula-marks', { timeout: 3000, message: 'the dotted line again' });
+                const after = await look();
+                assert(sameJson(after, before), `back to the dotted line: ${JSON.stringify(after)} (before: ${JSON.stringify(before)})`);
+                assert((await row('Highlight colour')) === null, 'the highlight settings stay with the dotted line');
+                return `theme ${filled.fill}, square, yellow, #00aa55, and back; search: ${found.join(', ')}`;
+            } finally {
+                win.close();
+                await obs.call(() => app.setting.close());
+                // Whatever happened above: the checks after this one get the dotted line.
+                await obs.call(async (id) => {
+                    const plugin = app.plugins.plugins[id];
+                    Object.assign(plugin.data, { formulaMarkStyle: 'underline', formulaMarkColour: '', formulaMarkRound: true });
+                    plugin.applyFormulaMarks();
+                    await plugin.saveSettings();
+                }, PLUGIN_ID);
+            }
+        });
+        await check('editor (6.3.3): a formula in x and y in the start field of an empty chart draws a surface in 3D', async () => {
+            const tried = [];
+            for (const [typed, want] of [['x^2 + y^2', 'x^2 + y^2'], ['f(x, y) = sin(x) * cos(y)', 'sin(x) * cos(y)']]) {
+                await obs.openEditor();
+                await obs.sleep(300);
+                const focused = await obs.call(() => {
+                    const el = document.querySelector('.etz-build-start input, input.etz-build-start, .etz-build-start textarea');
+                    if (el) el.focus();
+                    return !!el && document.activeElement === el;
+                });
+                assert(focused, 'the empty editor shows no start field');
+                await obs.type(typed);
+                await obs.sleep(900);
+                // No error while it is typed (before: "y is not available here").
+                const error = await obs.call(() => Array.from(document.querySelectorAll('.etz-build-empty .etz-field-error, .etz-build-empty [role="alert"]')).map((e) => (e.textContent || '').trim()).filter(Boolean));
+                assert(error.length === 0, `the start field shows an error for ${typed}: ${JSON.stringify(error)}`);
+                await obs.key('Enter');
+                await obs.sleep(1000);
+                const state = await obs.call(() => {
+                    const m = window.__etzMedia.requireEditor();
+                    return { is3D: m.settings.getValue('dimension') === true, functions: (m.settings.getValue('functions') || []).length, surfaces: (m.settings.getValue('functions3D') || []).map((f) => f.expression), drawn: !!m.renderer3d && !!m.renderer3d.canvas };
+                });
+                assert(state.is3D && state.functions === 0 && sameJson(state.surfaces, [want]), `after Enter on ${typed}: ${JSON.stringify(state)}`);
+                assert((await obs.issues()).length === 0, `problems: ${JSON.stringify(await obs.issues())}`);
+                tried.push(typed);
+                await obs.closeEditor();
+            }
+            // A formula in x alone stays a 2D function.
+            await obs.openEditor();
+            await obs.sleep(300);
+            await obs.call(() => document.querySelector('.etz-build-start input, input.etz-build-start, .etz-build-start textarea')?.focus());
+            await obs.type('x^2 - 1');
+            await obs.key('Enter');
+            await obs.sleep(800);
+            const plain = await obs.call(() => {
+                const m = window.__etzMedia.requireEditor();
+                return { is3D: m.settings.getValue('dimension') === true, functions: (m.settings.getValue('functions') || []).map((f) => f.expression) };
+            });
+            assert(!plain.is3D && sameJson(plain.functions, ['x^2 - 1']), `x^2 - 1: ${JSON.stringify(plain)}`);
+            await obs.closeEditor();
+            return tried.join('; ');
         });
         // 6.2: formula recognition (the setting Formula recognition: Smart by default, or Rules as 6.1).
         const recognitionNote = 'Formeln 6.2';
@@ -2465,8 +2744,8 @@ if (started) {
             assert(state.title === WHATS_NEW.WHATS_NEW_TITLE, `the title is "${state.title}"`);
             // A slideshow of every slide (no record of a popup seen): one dot per slide, the newest first, and the film in the header.
             const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
-            assert(state.slides === 13 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
-            assert(state.slideTitle === 'Axis names where you want them', `the first slide is "${state.slideTitle}"`);
+            assert(state.slides === 14 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
+            assert(state.slideTitle === 'Highlight formulas your way', `the first slide is "${state.slideTitle}"`);
             assert(/^Watch the film\s*2:21$/.test(state.film), `the header's film button says "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank (an icon id Obsidian does not know)`);
             // The pendulum's field (a slide of 6.0): its particles move on the live canvas.
@@ -2555,16 +2834,37 @@ if (started) {
                 return `${text.length}:${h}`;
             });
         // 6.3: an update shows only the slides newer than the popup the user saw last.
-        // 6.3.1: an update from 6.3.0 shows the two slides of 6.3.1: axis name places (a live chart) and charts as columns (now a setting, off by default).
-        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the two slides of 6.3.1, titled What\'s new in 6.3.1: axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
+        // 6.3.3: an update from 6.3.1 or 6.3.2 shows the one slide of 6.3.3: the formulas of a note highlighted your way (a picture).
+        await check('what\'s new: an update from 6.3.2 (the popup of 6.3.1 seen) shows only the slide of 6.3.3, titled What\'s new in 6.3.3: formulas highlighted your way, with its picture', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.1' }, null, 2));
+            await reloadPlugin();
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.2' });
+            const news = WHATS_NEW.slidesFor('6.3.1');
+            const state = await whatsNewState();
+            assert(news.map((x) => x.id).join(',') === 'formulaMarks' && state.slides === 1, `${news.map((x) => x.id)}: ${state.slides} slides`);
+            assert(state.title === "What's new in 6.3.3", `the title is "${state.title}"`);
+            assert(state.slideTitle === 'Highlight formulas your way' && !state.tryIt, `the slide: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
+            await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the slide to load' });
+            const pic = (await whatsNewState()).picture;
+            assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,' && pic.alt.length > 30, `the picture: ${JSON.stringify(pic)}`);
+            await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
+            await clickWhatsNewButton('Close');
+            await reloadPlugin();
+            assert((await whatsNewState()).count === 0, 'the popup opened a second time');
+            return `${state.slideTitle}; ${pic.width} x ${pic.height}`;
+        });
+        // 6.3.1: an update from 6.3.0 shows the slides of 6.3.1 too: axis name places (a live chart) and charts as columns (now a setting, off by default).
+        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the slides after it, titled What\'s new in 6.3: the one of 6.3.3, then axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.0' });
             const news = WHATS_NEW.slidesFor('6.3.0');
             let state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'axisNames,columns' && state.slides === 2 && state.counter === '1 / 2', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
-            assert(state.title === "What's new in 6.3.1", `the title is "${state.title}"`);
-            assert(state.slideTitle === news[0].title && state.chart && state.tryIt, `slide 1: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
+            assert(news.map((x) => x.id).join(',') === 'formulaMarks,axisNames,columns' && state.slides === 3 && state.counter === '1 / 3', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
+            assert(state.slideTitle === news[0].title, `slide 1 is "${state.slideTitle}"`);
+            state = await whatsNewSlide(1);
+            assert(state.slideTitle === news[1].title && state.chart && state.tryIt, `slide 2: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
             // The x name of the live chart stands under the plot, the y name is turned.
             const placed = await obs.call(() => {
                 const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
@@ -2577,8 +2877,8 @@ if (started) {
                 return x && y ? { xBelow: (x.top - s.top) / s.height, xMiddle: ((x.left + x.right) / 2 - s.left) / s.width, yTurned: y.height > y.width } : null;
             });
             assert(placed && placed.xBelow > 0.8 && placed.xMiddle > 0.35 && placed.xMiddle < 0.65 && placed.yTurned, `the axis names of the slide: ${JSON.stringify(placed)}`);
-            state = await whatsNewSlide(1);
-            assert(state.slideTitle === news[1].title, `slide 2 is "${state.slideTitle}"`);
+            state = await whatsNewSlide(2);
+            assert(state.slideTitle === news[2].title, `slide 3 is "${state.slideTitle}"`);
             await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the columns slide to load' });
             await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
             await clickWhatsNewButton('Close');
@@ -2586,13 +2886,13 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened a second time');
             return `${news.map((x) => x.title).join(', ')}; x name at ${Math.round(placed.xBelow * 100)} % of the height`;
         });
-        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the six slides of 6.3 and 6.3.1, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
+        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the seven slides of 6.3 and its patches, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.0.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
             const news = WHATS_NEW.slidesFor('6.0.0');
             let state = await whatsNewState();
-            assert(news.length === 6 && state.slides === 6 && state.current === 0 && state.counter === '1 / 6', `${state.slides} slides, "${state.counter}"`);
+            assert(news.length === 7 && state.slides === 7 && state.current === 0 && state.counter === '1 / 7', `${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.film === '', `the header has the film: "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank`);

@@ -198,6 +198,60 @@ export function convexHull<T extends { sx: number; sy: number }>(points: readonl
     return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
+/** A surface as the cover test reads it: z = fn(x, y) over its x and y domain (fn null: it does not compile, and covers nothing). */
+export interface CoverSurface {
+    fn: ((x: number, y: number) => number) | null;
+    x: readonly [number, number];
+    y: readonly [number, number];
+}
+
+/** Steps along the ray from a point toward the viewer (hiddenBySurface). */
+const COVER_STEPS = 160;
+
+/**
+ * 6.3.3: does a surface hide the point p from the viewer? The ray from p
+ * toward the viewer runs through the box; the point is hidden when the ray
+ * passes from one side of a surface to the other. `factors` scale the data
+ * to the box's own space (boxFactors), `view` is toViewer there, and `near`
+ * (in that space, where the longest edge is 2) is how far from the point
+ * the test starts: a point on a surface is not hidden by that surface. The
+ * export draws the hidden points before the surfaces, so they cover them
+ * as the preview's depth order does.
+ */
+export function hiddenBySurface(p: Vec3, surfaces: readonly CoverSurface[], box: Box3, factors: Vec3, view: Vec3, near: number): boolean {
+    // The ray in data units, for a step of 1 in the box's own space.
+    const d: Vec3 = [view[0] / factors[0], view[1] / factors[1], view[2] / factors[2]];
+    const lo = [box.xmin, box.ymin, box.zmin];
+    const hi = [box.xmax, box.ymax, box.zmax];
+    // How far the ray runs before it leaves the box.
+    let reach = Infinity;
+    for (let k = 0; k < 3; k++) {
+        if (d[k] > 1e-12) reach = Math.min(reach, (hi[k] - p[k]) / d[k]);
+        else if (d[k] < -1e-12) reach = Math.min(reach, (lo[k] - p[k]) / d[k]);
+    }
+    if (!Number.isFinite(reach) || reach <= near) return false;
+    for (const s of surfaces) {
+        if (!s.fn) continue;
+        const [x0, x1] = s.x[0] <= s.x[1] ? s.x : [s.x[1], s.x[0]];
+        const [y0, y1] = s.y[0] <= s.y[1] ? s.y : [s.y[1], s.y[0]];
+        let side = 0;
+        for (let i = 0; i <= COVER_STEPS; i++) {
+            const t = near + ((reach - near) * i) / COVER_STEPS;
+            const x = p[0] + d[0] * t;
+            const y = p[1] + d[1] * t;
+            if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+            const z = s.fn(x, y);
+            if (!Number.isFinite(z)) continue;
+            const g = p[2] + d[2] * t - z;
+            const now = g > 0 ? 1 : g < 0 ? -1 : 0;
+            if (!now) continue;
+            if (side && now !== side) return true;
+            side = now;
+        }
+    }
+    return false;
+}
+
 /** Painter's order: farther first, so what is nearer covers it. */
 export function farFirst(a: { depth: number }, b: { depth: number }): number {
     return b.depth - a.depth;

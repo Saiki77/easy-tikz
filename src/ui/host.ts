@@ -79,6 +79,8 @@ export interface PanelHost {
 
     is3D(): boolean;
     isPolar(): boolean;
+    /** 6.3.3: switch the chart between 2D and 3D, as the switch in the header does (the panels are built anew). */
+    setDimension(is3D: boolean): void;
 
     /**
      * Shared MathContext for validation and rendering. Rebuilt lazily after

@@ -94,7 +94,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 | `x axis name below`, `x axis name at the end`, `y axis name beside`, `y axis name at the end` | 6.3.1: where an axis name stands (2D). `at the end`: x right of the end of its axis, y upright above it. `below` (x) and `beside` (y): beside the axis numbers, outside the plot (x centred below, y turned at the left; at the top or right for an axis at that edge). Without the line the axes decide: an axis through 0 has its name at its end, an axis at an edge (axes on the edges, a box, or 0 outside the view) beside its numbers. Write it when the person wants the x name under the numbers (a bar chart whose y range starts at 0 has its x axis through 0 on the bottom edge, so its name stands at the end) or the y name above the axis. |
 | `size 12 x 6` | Size of the exported figure in cm; it also gives the chart its shape in the note, and the chart lays itself out again for it. |
 | `equal scale` | Same unit on both axes, so circles stay round. |
-| `polar` | Every function is r(θ), written with `theta`. A line `plot r(theta) = ...` makes the chart polar too. |
+| `polar` | Every function is r(θ), written with `theta`. A line `plot r(theta) = ...` makes the chart polar too. 6.3.3: `plot r(phi) = ...` is read as the same curve in theta. |
 | `3d` | A 3D chart. A surface or plane line makes the chart 3D too. |
 | `cube` | 3D: the box is a cube, whatever the ranges. Without it, its edges follow the ranges. |
 | `box 1 x 2 x 0.6` | 3D: the box with its own lengths, x : y : z, such as a long box that still shows its heights. |

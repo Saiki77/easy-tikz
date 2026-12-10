@@ -712,12 +712,12 @@ export class SVG3DRenderer {
         this.planeOutlines = [];
         scene.planes.forEach((plane, i) => this.pushPlane(plane, i, allQuads));
         this.prepareExtrema(math, allQuads); // 6.3
+        this.prepareMarkers(scene, allQuads); // 6.3.3: the points in depth order too
         allQuads.sort(farFirst);
         this.quads = allQuads;
 
         for (const issue of scene.issues) this.issues.push(issue);
         this.prepareSegments(scene);
-        this.prepareMarkers(scene);
         this.prepareAnnotations(math);
         this.titleText = this.prepareTitle(math);
 
@@ -1354,10 +1354,20 @@ export class SVG3DRenderer {
         });
     }
 
-    /** Project the scene's points; points outside the box are not drawn. */
-    private prepareMarkers(scene: Scene3D) {
+    /**
+     * Project the scene's points; points outside the box are not drawn.
+     * 6.3.3: each dot joins the painter's list, as the dots of 6.3's extrema
+     * do, so a solid surface in front of a point covers it (before, every
+     * point was painted over all surfaces, also a point inside a hill). The
+     * dot is a little nearer than the point itself: the facets a point lies
+     * on never cover it. The labels stay on top.
+     */
+    private prepareMarkers(scene: Scene3D, out: Quad[]) {
         const cfg = this.requireConfig();
         this.markerMarks = [];
+        // About two facets of the coarsest surface (or two cells of a plane), in the box's units (its longest edge is 2).
+        const coarsest = (cfg.functions3D || []).reduce((n, f) => (f && !f.hidden ? Math.min(n, Math.max(4, Math.round(f.samples) || DEFAULT_GRID_SAMPLES)) : n), Infinity);
+        const near = Number.isFinite(coarsest) ? 5 / coarsest : scene.planes.length ? 5 / PLANE_CELLS : 0;
         // 6.0 entrances: the points of a step pop in one after another, each label just after its point.
         const ent = this.ent;
         const popping = new Map<Scene3D['points'][number], number>();
@@ -1387,6 +1397,19 @@ export class SVG3DRenderer {
                 }
             }
             this.markerMarks.push(mark);
+            if (mark.r > 0) {
+                out.push({
+                    p0x: q.sx, p0y: q.sy, p1x: q.sx, p1y: q.sy, p2x: q.sx, p2y: q.sy, p3x: q.sx, p3y: q.sy,
+                    depth: q.depth - near,
+                    fill: mark.color,
+                    stroke: this.themeColors.bgPrimary,
+                    wireframe: false,
+                    opacity: mark.alpha ?? 1,
+                    mesh: 0,
+                    plane: -1,
+                    dot: mark.r,
+                });
+            }
         }
     }
 
@@ -1756,18 +1779,7 @@ export class SVG3DRenderer {
                 group.appendChild(head);
             }
         }
-        for (const m of this.markerMarks) {
-            if (!m.r) continue;
-            const circle = createSvg('circle');
-            circle.setAttribute('cx', m.sx.toFixed(2));
-            circle.setAttribute('cy', m.sy.toFixed(2));
-            circle.setAttribute('r', String(m.r));
-            circle.setAttribute('fill', m.color);
-            circle.setAttribute('stroke', this.themeColors.bgPrimary);
-            circle.setAttribute('stroke-width', '1.5');
-            if (m.alpha !== undefined) circle.setAttribute('opacity', m.alpha.toFixed(3)); // 6.0 entrances
-            group.appendChild(circle);
-        }
+        // 6.3.3: the dots of the points are painted with the facets, in depth order (prepareMarkers); their labels here.
         for (const m of this.markerMarks) {
             if (!m.label) continue;
             const text = createSvg('text');
@@ -2166,17 +2178,7 @@ export class SVG3DRenderer {
         ctx.globalAlpha = 1;
         ctx.lineCap = 'butt';
 
-        for (const m of this.markerMarks) {
-            if (!m.r) continue;
-            ctx.globalAlpha = m.alpha ?? 1; // 6.0 entrances
-            ctx.beginPath();
-            ctx.arc(m.sx, m.sy, m.r, 0, Math.PI * 2);
-            ctx.fillStyle = m.color;
-            ctx.fill();
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = this.themeColors.bgPrimary;
-            ctx.stroke();
-        }
+        // 6.3.3: the dots of the points are painted with the facets, in depth order (prepareMarkers); their labels here.
         ctx.globalAlpha = 1;
         ctx.font = this.canvasFont(11);
         ctx.textAlign = 'left';

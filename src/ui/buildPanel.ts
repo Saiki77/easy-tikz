@@ -22,6 +22,7 @@ import { toolInChart } from '../scene'; // 6.0
 import type { SceneIssue } from '../scene';
 import { PanelHost } from './host';
 import { cloneData } from '../util';
+import { surfaceBody } from '../formula'; // 6.3.3
 import { LayerCardActions, LayerCardHandle, createLayerCard } from './layerCards';
 // The cards of data, probability, Riemann sums and slope fields register themselves with the layer cards (5.0).
 import '../beyond/cards';
@@ -708,6 +709,8 @@ export function createBuildPanel(parent: HTMLElement, host: PanelHost, options: 
             cls: 'etz-build-start',
             validate: (src): ValidateResult => {
                 if (!src.trim()) return { ok: true };
+                // 6.3.3: a formula in x and y is a surface: Enter draws it in 3D (addFromStart), so it is no error here.
+                if (mode === '2d' && startSurface(src) !== null) return { ok: true };
                 return is3D ? host.math().validate(src, 'fn2') : host.math().validate(src, 'fn1', mode === 'polar' ? 'polar' : 'cartesian');
             },
             onInput: () => undefined,
@@ -782,8 +785,21 @@ export function createBuildPanel(parent: HTMLElement, host: PanelHost, options: 
         }, 0);
     }
 
+    /** 6.3.3: the body of a surface typed into the start field of an empty 2D chart (src/formula.ts surfaceBody), or null. */
+    function startSurface(src: string): string | null {
+        const math = host.math();
+        return surfaceBody(src, (body) => math.validate(body, 'fn1', 'cartesian').ok, (body) => math.validate(body, 'fn2').ok);
+    }
+
     /** Enter in the empty state's formula field: the first function (or surface) with that formula. */
     function addFromStart(expression: string): void {
+        // 6.3.3: a formula in x and y in a 2D chart that is still empty: the chart goes to 3D and draws the surface
+        // (before, it stayed in 2D with "y is not available here").
+        const surface = !host.is3D() && !host.isPolar() ? startSurface(expression) : null;
+        if (surface !== null) {
+            host.setDimension(true);
+            expression = surface;
+        }
         const recipe = recipeById(host.is3D() ? 'surface' : 'function');
         if (!recipe) return;
         const result = recipe.build(recipeContext());

@@ -2,6 +2,14 @@
 
 [Overview](../README.md) · [Guides](guides/README.md) · [Reference](reference.md) · [Changelog](../CHANGELOG.md)
 
+## 6.3.3: formulas highlighted your way
+
+- **Formula highlight style.** The formulas of a note that have a chart carry a dotted line. In the settings, **Formula highlight style** makes it a highlight behind the formula, in the accent colour of your theme or a colour of your own (**Highlight colour**), with round or square corners (**Rounded highlight corners**). [Every formula is a chart](reference.md#every-formula-is-a-chart)
+- **The dotted line sits under each formula.** Just under the baseline for plain formulas, and under the lowest part of a vector, a matrix or a fraction. Before, it was 9 to 10 px under inline formulas and touched block formulas.
+- **Polar curves in φ.** `$r = 1 + \cos(\varphi)$` and `$r(\varphi) = 2\varphi$` open the card of a polar curve, and `plot r(phi) = 1 + cos(phi)` draws one.
+- **A formula in x and y in an empty editor** draws a surface: type `x^2 + y^2` into the start field and press Enter; the chart switches to 3D.
+- **Fixed:** with the card of one formula open, the pointer on the next formula of the line opened no card. 3D points were painted over all surfaces; a surface in front of a point now covers it, in the preview and the PDF.
+
 ## 6.3.1: axis names where you want them
 
 - **Axis name places.** Each axis name stands at the end of its axis or beside its numbers: `x axis name below` puts the x name under the numbers (a bar chart whose y range starts at 0 had it at the end of the axis), `y axis name at the end` stands the y name upright above its axis. In the editor's **Chart** tab: **x name place** and **y name place**. The PDF puts them at the same place. [Axis name places](reference.md#axis-name-places-631)

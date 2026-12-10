@@ -341,6 +341,14 @@ export async function importTs(entry) {
 
 // --------------------------------------------------------------- vault + profile
 
+/** Does a folder hold a file, at any depth? Folders and links (Electron leaves userdata/quicklook/current) are none. */
+function holdsFile(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() || (entry.isDirectory() && holdsFile(path.join(dir, entry.name)))) return true;
+    }
+    return false;
+}
+
 /**
  * Create (or reset) the work dir: <workDir>/vault with the plugin
  * installed and enabled, <workDir>/userdata as the Obsidian profile.
@@ -367,6 +375,10 @@ export async function prepare({ workDir, plugin = process.env.ETZ_MEDIA_PLUGIN |
         throw new Error(`prepare: refusing to use ${workDir} as a work dir (home, the Obsidian profile or a vault)`);
     }
     const marker = path.join(workDir, MARKER);
+    // macOS clears the files of a temp folder after three days and leaves its folders: a work dir of this toolkit
+    // then has no marker and no file at all. Folders without one file hold nothing of anyone: they go (a link in
+    // them is removed, never followed).
+    if (fs.existsSync(workDir) && fs.readdirSync(workDir).length && !fs.existsSync(marker) && !holdsFile(workDir)) fs.rmSync(workDir, { recursive: true, force: true });
     if (fs.existsSync(workDir) && fs.readdirSync(workDir).length && !fs.existsSync(marker)) {
         throw new Error(`prepare: ${workDir} exists and was not created by this toolkit (no ${MARKER} file). Choose an empty or new directory.`);
     }
@@ -1198,6 +1210,10 @@ export async function launch(options = {}) {
                 await this._send('mouseMoved', from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, { mods });
                 if (onStep) await onStep({ index: i, steps: n });
             }
+            // The quiet window now and then gets no mouseover for the last of a quick run of moves (2 of 30 hovers in
+            // the tests of 6.3.3: the pointer never reached the formula, and its card never opened). The same place
+            // once more makes the arrival certain; a recording (onStep) keeps its exact events.
+            if (!onStep) await this._send('mouseMoved', to.x, to.y, { mods });
             return to;
         },
         async down(target = null, { mods, clickCount = 1 } = {}) {

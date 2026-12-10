@@ -124,7 +124,11 @@ const NAME = '[A-Za-z][A-Za-z0-9_]*';
 /** A name the block can spell: letters, digits and _. */
 export const NAME_RE = new RegExp(`^${NAME}$`);
 /** f(x) = ..., c(t) = (..., ...), r(theta) = ..., s(x, y) = ... */
-const DEFINITION = new RegExp(`^(${NAME})\\s*\\(\\s*([A-Za-zθ]+)\\s*(?:,\\s*([A-Za-z]+)\\s*)?\\)\\s*=(?!=)\\s*(.*)$`);
+const DEFINITION = new RegExp(`^(${NAME})\\s*\\(\\s*([A-Za-zθφϕ]+)\\s*(?:,\\s*([A-Za-z]+)\\s*)?\\)\\s*=(?!=)\\s*(.*)$`);
+/** 6.3.3: the angle of a polar curve written as phi (r(phi) = ..., r(φ) = ...). */
+const PHI_ANGLE = /^(?:phi|varphi|φ|ϕ)$/;
+/** A body in phi as a body in theta: \varphi and \phi in a formula, phi and φ in plain text. */
+const phiAsTheta = (body: string) => body.replace(/\\(?:var)?phi(?![A-Za-z])/g, '\\theta').replace(/(?<![A-Za-z0-9_\\])(?:var)?phi(?![A-Za-z0-9_])|[φϕ]/g, 'theta');
 
 /** A piece of a line with where it starts (0-based column), for problems that point at it. */
 interface Piece {
@@ -977,7 +981,7 @@ function parseBuiltin(text: string, opts: { trace?: boolean }): TextChart {
         if (/^3d$/i.test(t) || /^plane\s+(?:at\s+)?[xyz]\s*=/i.test(body) || /^z\s*=(?!=)/.test(body) || (surface && !RESERVED_NAMES.has(surface[1]) && !(/^draw\s/i.test(t) && b.lets.has(surface[1])))) {
             b.is3D = true;
         }
-        const def = new RegExp(`^(${NAME})\\s*\\(\\s*[A-Za-zθ]+\\s*(?:,\\s*[A-Za-z]+\\s*)?\\)\\s*=(?!=)`).exec(body);
+        const def = new RegExp(`^(${NAME})\\s*\\(\\s*[A-Za-zθφϕ]+\\s*(?:,\\s*[A-Za-z]+\\s*)?\\)\\s*=(?!=)`).exec(body);
         const slider = new RegExp(`^slider\\s+(${NAME})\\b`).exec(t);
         const markAt = new RegExp(`^mark\\s+(${NAME})\\s+at\\s+\\(`).exec(body);
         const explicit = named?.[1] ?? def?.[1] ?? slider?.[1] ?? markAt?.[1] ?? rawName(t) ?? ownName(body) ?? undefined; // ownName: 6.0 C
@@ -1716,6 +1720,7 @@ function formulaLine(b: Builder, name: string | null, body: Piece, options: Piec
     if (auto && !/[<>]/.test(auto[2].replace(/<=|>=/g, ''))) {
         const f = formula(auto[2]);
         if (auto[1] === 'z') return surface(b, name ?? b.nextName('s'), f.formula.text, f.options);
+        // 6.3.3: in r = 1 + cos(phi) the math reads phi as the angle, unless the chart has a slider phi (mathcontext.ts).
         const v = auto[1] === 'r' ? 'theta' : 'x';
         return fn(b, name ?? b.nextName('f'), v, f.formula.text, body, f.options);
     }
@@ -1740,6 +1745,10 @@ function fn(b: Builder, name: string, v: string, rhs: string, body: Piece, optio
         f.expressionY = parts[1].text;
     } else if (v === 'theta' || v === 'θ') {
         b.chart.coordinateSystem = 'polar';
+    } else if (PHI_ANGLE.test(v)) {
+        // 6.3.3: r(phi) = ... is a polar curve, written in theta from here on (before: "functions use x, parametric curves t and polar curves theta").
+        b.chart.coordinateSystem = 'polar';
+        f.expression = phiAsTheta(rhs.trim());
     } else if (v !== 'x') {
         return b.problem(body.at, msg('problems.text.whichVariable', { head: `${name}(${v})` }));
     }
