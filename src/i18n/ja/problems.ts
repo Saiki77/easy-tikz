@@ -64,6 +64,7 @@ export const problems: Messages<typeof en> = {
     'problems.math.needsArgument': 'ここでは {name} に引数が必要です（例：{name}({argument})）',
     'problems.math.toolAsValue': '「{name}」はツールです：{name}_x、{name}_y、{name}_val のどれかを使ってください',
     'problems.math.unknownToolValue': '「{name}」という名前はありません（{tool} で使えるのは {tool}_x、{tool}_y、{tool}_z、{tool}_val、{tool}_n です）',
+    'problems.math.complexValues': 'この式の値は複素数で、実数ではありません。|…|、Re(…)、Im(…) を描くか、(Re(…), Im(…)) を媒介変数表示の曲線として描いてください', // 6.3.4
     'problems.math.reservedName': '{name} は予約された名前です',
     'problems.math.alsoSliderName': '{name} はスライダーの名前にも使われています',
     'problems.math.duplicateFunction': '{name} という名前の関数はすでにあります',

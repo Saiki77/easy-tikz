@@ -28,7 +28,7 @@
  * hand-designed readers (src/readers/vote), then reader 0. Pure: no DOM, no
  * Obsidian.
  */
-import { chartable, formulaChart, formulaLines } from '../../formula';
+import { chartable, complexChart, formulaChart, formulaLines, usesImaginaryUnit } from '../../formula';
 import { parseChartText } from '../../text/parse';
 import { HoverCard, NoteDefinition, hoverKind } from '../hover';
 import { LinearHoverCard, linearHoverKind } from '../../linear/hover';
@@ -81,6 +81,20 @@ export function chartCard(tex: string, row?: number, axisName?: string): ChartCa
     if (!formula || !chart) return null;
     const lines = withAxis(chart, axisName);
     return parses(lines) ? { kind: formula.kind, lines, axis: formula.axis } : null;
+}
+
+/**
+ * 6.3.4: the card of a formula with the imaginary unit i, in both settings
+ * (the network has seen none and calls them none): the complex plane for a
+ * number or a curve (complexChart: z = re^{i\varphi}, z(t) = e^{it}), else
+ * its chart when its values are real (r = |1 + e^{i\theta}|). Null: i is no
+ * imaginary unit there (x_i, \sum_{i=1}), or the formula draws nothing.
+ */
+export function imaginaryCard(tex: string, row: number | undefined, rowTex: string): ChartCard | null {
+    if (!usesImaginaryUnit(rowTex)) return null;
+    const complex = complexChart(tex, row);
+    if (complex) return parses(complex.lines) ? { kind: complex.kind, lines: complex.lines } : null;
+    return chartCard(tex, row);
 }
 
 /** 6.2.1: is a card of this kind the label's own? implicit is formulaLines' equation; det is also the matrix card (shown as det). */

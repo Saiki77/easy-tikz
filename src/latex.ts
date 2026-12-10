@@ -38,7 +38,8 @@ const SYMBOLS: Record<string, string> = {
     lvert: '|', rvert: '|', vert: '|', mid: '|', lVert: '|', rVert: '|', Vert: '|',
     quad: ' ', qquad: ' ', ',': ' ', ';': ' ', ':': ' ', '!': '', ' ': ' ',
     '{': '(', '}': ')', '|': '|',
-    varphi: 'phi', vartheta: 'theta', varepsilon: 'epsilon',
+    // 6.3.4: a word of its own, as \phi and \theta (line 310): a\varphi is a phi, i\varphi is i phi (not the name aphi).
+    varphi: ' phi ', vartheta: ' theta ', varepsilon: ' epsilon ',
 };
 
 /** Commands whose argument is plain text or a name: `\operatorname{sgn}`, `\mathrm{e}`. */

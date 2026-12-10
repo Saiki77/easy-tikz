@@ -2,6 +2,12 @@
 
 [Overview](../README.md) · [Guides](guides/README.md) · [Reference](reference.md) · [Changelog](../CHANGELOG.md)
 
+## 6.3.4: complex numbers in your notes
+
+- **Formulas with i open the complex plane.** Rest the pointer on `$z = re^{i\varphi}$`: the card draws z as an arrow from 0 with sliders for r and φ, and the ring of radius |z|. `$z = 3 + 4i$` and `$z = a + bi$` are arrows too, `$z(t) = e^{it}$` is a curve, and `$r = |1 + e^{i\theta}|$` keeps its polar chart. Before, a formula with i had no card. [Every formula is a chart](reference.md#every-formula-is-a-chart)
+- **Greek slider names** show as their letters: φ, λ, ω instead of phi, lambda, omega, in cards, under charts in notes and in the editor.
+- **Fixed:** a function field whose values are all complex (`2 + i` as a radius) drew nothing without a word; it now says that the values are complex and how to draw them. In `r(\varphi) = |1 + i\varphi|` the letter i became a slider.
+
 ## 6.3.3: formulas highlighted your way
 
 - **Formula highlight style.** The formulas of a note that have a chart carry a dotted line. In the settings, **Formula highlight style** makes it a highlight behind the formula, in the accent colour of your theme or a colour of your own (**Highlight colour**), with round or square corners (**Rounded highlight corners**). [Every formula is a chart](reference.md#every-formula-is-a-chart)

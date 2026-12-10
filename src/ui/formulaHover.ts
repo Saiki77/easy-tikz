@@ -49,9 +49,10 @@ import { fillBox, lineUnder } from '../notes6/line';
 import { recognizeCached } from '../notes6/recognize';
 import { NoteContext, formulaContext, noteFacts, noteVectors } from '../notes6/recognize/context';
 import { definedFunctions, groupOf, noteDomains } from '../notes6/recognize/adapt';
-import { ChartCard, RecognitionMode, chartCard, rulesMark, smartChart, smartIterate, smartLinear, smartMark, smartNotes6, smartVector } from '../notes6/recognize/decide';
+import { ChartCard, RecognitionMode, chartCard, imaginaryCard, rulesMark, smartChart, smartIterate, smartLinear, smartMark, smartNotes6, smartVector } from '../notes6/recognize/decide';
 // 6.2.1: concrete vectors, their sums and products (src/linear/vector.ts).
 import { NoteVector, VectorHoverCard, VectorShape } from '../linear/vector';
+import { shownName } from '../greek'; // 6.3.4
 
 export interface FormulaHoverHost {
     /** The setting Charts for formulas. */
@@ -228,6 +229,8 @@ const KIND_LABEL: Record<FormulaKind, MessageKey> = {
     polar: 'plugin.formula.kind.polar',
     equation: 'plugin.formula.kind.equation',
     region: 'plugin.formula.kind.region',
+    complex: 'plugin.formula.kind.complex', // 6.3.4
+    complexCurve: 'plugin.formula.kind.complexCurve',
 };
 
 export class FormulaHover {
@@ -458,6 +461,12 @@ export class FormulaHover {
         // A block of rows opens the chart of the row under the pointer, never all rows at once.
         const pick = byRow && row !== undefined && rows[row] !== undefined ? row : undefined;
         const at: Place = { math, row, pick, drawnRows };
+        // 6.3.4: a formula with the imaginary unit i: the complex plane, or its chart when its values are real (both settings).
+        const complex = found && !(byRow && pick === undefined) ? imaginaryCard(found.tex, pick, pick !== undefined ? rows[pick] : found.tex) : null;
+        if (found && complex) {
+            this.showChart(at, found, complex);
+            return;
+        }
         if (!found || (byRow && pick === undefined) || this.host.recognition() === 'rules') {
             this.openRules(at, found, byRow, rows);
             return;
@@ -721,7 +730,7 @@ export class FormulaHover {
             const sliders = pop.createDiv({ cls: 'etz-formula-sliders' });
             for (const p of params) {
                 const row = sliders.createDiv({ cls: 'etz-formula-slider' });
-                row.createSpan({ cls: 'etz-formula-name', text: p.name, attr: { 'aria-hidden': 'true' } });
+                row.createSpan({ cls: 'etz-formula-name', text: shownName(p.name), attr: { 'aria-hidden': 'true' } }); // 6.3.4: phi is φ
                 liveSlider(row, {
                     min: Number(p.min),
                     max: Number(p.max),
@@ -1058,7 +1067,7 @@ function markMath(math: HTMLElement, tex: string | null, ctx: NoteContext | unde
         return;
     }
     const functions = mode === 'rules' ? undefined : definedFunctions(ctx?.defs); // 6.2.1
-    const has = (row: number | undefined, rowTex: string) => (mode === 'rules' ? rulesMark(tex, row, rowTex) : smartMark(tex, row, rowTex, recognizeCached(rowTex, ctx ?? {}, ctx?.key ?? ''), functions, ctx?.vectors));
+    const has = (row: number | undefined, rowTex: string) => !!imaginaryCard(tex, row, rowTex) || (mode === 'rules' ? rulesMark(tex, row, rowTex) : smartMark(tex, row, rowTex, recognizeCached(rowTex, ctx ?? {}, ctx?.key ?? ''), functions, ctx?.vectors));
     const rows = formulaRows(tex);
     const drawn = rows.length > 1 ? rowsOf(math) : [];
     if (rows.length > 1 && drawn.length === rows.length) {

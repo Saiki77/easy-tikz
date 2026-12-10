@@ -28,7 +28,7 @@ import type { Parameter } from './types';
 import { MessageKey, t } from './i18n';
 
 /** Version of the popup's content. Raise it when the popup says something new (and give the new slides this `since`). */
-export const WHATS_NEW_VERSION = '6.3.3';
+export const WHATS_NEW_VERSION = '6.3.4';
 
 /**
  * Compare two version strings numerically, part by part ('4.10.0' > '4.9.1',
@@ -274,7 +274,7 @@ export const WHATS_NEW_AXIS_NAMES_CHART = [
 ].join('\n');
 
 /** What a slide of the popup shows (src/ui/whatsNewModal.ts draws each). */
-export type WhatsNewSlideId = 'formulaMarks' | 'axisNames' | 'columns' | 'resize' | 'noteDrag' | 'labels' | 'extrema' | 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
+export type WhatsNewSlideId = 'complex' | 'formulaMarks' | 'axisNames' | 'columns' | 'resize' | 'noteDrag' | 'labels' | 'extrema' | 'flow' | 'chaos' | 'ml' | 'steps' | 'fractal' | 'ask' | 'film';
 
 /**
  * One slide of the popup: a feature, shown on a 16:9 stage (its live chart,
@@ -353,7 +353,8 @@ function keys(id: WhatsNewSlideId, withLabel = true, withAlt = false): Pick<Slid
 }
 
 /**
- * The slides, newest first: the one of 6.3.3 (formulas highlighted your
+ * The slides, newest first: the one of 6.3.4 (formulas with i open the
+ * complex plane), the one of 6.3.3 (formulas highlighted your
  * way: the dotted line or a highlight), the two of 6.3.1 (axis name places, and charts
  * as columns, now a setting that is off by default), the four of 6.3 (resize
  * like a pane, drag charts in notes, labels and sliders, extrema of surfaces),
@@ -363,6 +364,8 @@ function keys(id: WhatsNewSlideId, withLabel = true, withAlt = false): Pick<Slid
  * the film when it is shown.
  */
 export const WHATS_NEW_SLIDES: WhatsNewSlide[] = [
+    // 6.3.4: formulas with the imaginary unit i open the complex plane (a picture of a note with the card open).
+    slide({ id: 'complex', since: '6.3.4', ...keys('complex', true, true), picture: 'whatsnew-complex.webp' }),
     // 6.3.3: a setting for the mark of formulas with a chart (a picture of a note: no chart shows it).
     slide({ id: 'formulaMarks', since: '6.3.3', ...keys('formulaMarks', true, true), picture: 'whatsnew-formula-marks.webp' }),
     slide({ id: 'axisNames', since: '6.3.1', ...keys('axisNames'), chart: WHATS_NEW_AXIS_NAMES_CHART }),

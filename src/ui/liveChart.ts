@@ -29,6 +29,7 @@ import { atStep } from '../motion6/steps';
 // 6.0 F4: the live canvas of moving things, the turn of a turning 3D chart.
 import { LiveLayer } from '../motion6/live';
 import { Turn, turnSpeed } from '../motion6/clock';
+import { shownName } from '../greek'; // 6.3.4
 
 /** After the last slider frame, the full-quality picture follows this much later. */
 const FULL_RENDER_DELAY_MS = 150;
@@ -387,7 +388,7 @@ export class LiveChart {
         const rows = strip.createDiv({ cls: 'etz-inline-rows' });
         shown.forEach((p, i) => {
             const row = rows.createDiv({ cls: 'etz-inline-row' });
-            row.createSpan({ cls: 'etz-inline-name', text: p.name, attr: { 'aria-hidden': 'true' } });
+            row.createSpan({ cls: 'etz-inline-name', text: shownName(p.name), attr: { 'aria-hidden': 'true' } }); // 6.3.4: phi is φ
             const slider = liveSlider(row, {
                 min: p.min,
                 max: p.max,

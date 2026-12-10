@@ -39,13 +39,14 @@ import { WHATS_NEW_CHANGELOG, WHATS_NEW_FILM, WhatsNewSlide, slidesFor, whatsNew
 import { TextButtonHandle, textButton, trapEscape, uniqueId, visuallyHidden } from './kit';
 import { LiveChart, LiveChartOptions } from './liveChart';
 import { t } from '../i18n';
-// The film's poster and the pictures of 6.3 (6.3.3: the highlighted formulas): inside main.js (esbuild's dataurl loader), so showing them loads nothing.
+// The film's poster and the pictures of 6.3 (6.3.3: the highlighted formulas; 6.3.4: a formula with i): inside main.js (esbuild's dataurl loader), so showing them loads nothing.
 import FILM_POSTER from './assets/film-poster.jpg';
 import PICTURE_COLUMNS from './assets/whatsnew-columns.webp';
 import PICTURE_RESIZE from './assets/whatsnew-resize.webp';
 import PICTURE_NOTE_DRAG from './assets/whatsnew-note-drag.webp';
 import PICTURE_LABELS from './assets/whatsnew-labels.webp';
 import PICTURE_FORMULA_MARKS from './assets/whatsnew-formula-marks.webp';
+import PICTURE_COMPLEX from './assets/whatsnew-complex.webp';
 
 /** The pictures of the slides (WhatsNewSlide.picture), by file name. */
 const PICTURES: Readonly<Record<string, string>> = {
@@ -54,6 +55,7 @@ const PICTURES: Readonly<Record<string, string>> = {
     'whatsnew-note-drag.webp': PICTURE_NOTE_DRAG,
     'whatsnew-labels.webp': PICTURE_LABELS,
     'whatsnew-formula-marks.webp': PICTURE_FORMULA_MARKS,
+    'whatsnew-complex.webp': PICTURE_COMPLEX,
 };
 
 /** What the buttons of the popup do; the caller decides (a new editor, or the editor the popup was opened from). */

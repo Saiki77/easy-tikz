@@ -61,6 +61,7 @@ export const problems = {
     'problems.math.needsArgument': '{name} needs an argument here, e.g. {name}({argument})',
     'problems.math.toolAsValue': "'{name}' is a tool: use {name}_x, {name}_y or {name}_val",
     'problems.math.unknownToolValue': "Unknown name '{name}' ({tool} provides {tool}_x, {tool}_y, {tool}_z, {tool}_val, {tool}_n)",
+    'problems.math.complexValues': 'This formula gives complex numbers, not real ones. Draw |…|, Re(…) or Im(…) of it, or its curve (Re(…), Im(…)) as a parametric curve', // 6.3.4
     'problems.math.reservedName': '{name} is a reserved name',
     'problems.math.alsoSliderName': '{name} is also a slider name',
     'problems.math.duplicateFunction': 'Another function is already named {name}',

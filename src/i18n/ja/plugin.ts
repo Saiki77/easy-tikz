@@ -28,6 +28,8 @@ export const plugin: Messages<typeof en> = {
     'plugin.formula.kind.polar': '極座標の曲線',
     'plugin.formula.kind.equation': '曲線',
     'plugin.formula.kind.region': '領域',
+    'plugin.formula.kind.complex': '複素数', // 6.3.4
+    'plugin.formula.kind.complexCurve': '複素平面の曲線', // 6.3.4
     'plugin.formula.saveDefault': '既定として保存',
     'plugin.formula.defaultSaved': '保存しました。数式のグラフはこの見た目になります。',
     'plugin.formula.saveDefault3D': '3D の既定として保存',

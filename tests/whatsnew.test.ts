@@ -151,8 +151,9 @@ test('whats new: the record is a version, compared by number', () => {
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '5.0.0' }, V, true), true, 'who saw the popup of 5.0 sees the one of 6.3');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.0.0' }, V, true), true, 'who saw the popup of 6.0 (every 6.0 to 6.2.5 user) sees the one of 6.3');
     assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.0' }, V, true), true, 'seen in 6.3.0: the popup of 6.3.1 (axis name places, columns now a setting)');
-    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.1' }, V, true), true, 'seen in 6.3.1: the popup of 6.3.3 (formulas highlighted your way)');
-    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.3' }, V, true), false, 'seen in 6.3.3: no popup');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.1' }, V, true), true, 'seen in 6.3.1: the popup of 6.3.3 (formulas highlighted your way) and 6.3.4');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.3' }, V, true), true, 'seen in 6.3.3: the popup of 6.3.4 (formulas with i)');
+    assert.equal(shouldShowWhatsNew({ whatsNewSeen: '6.3.4' }, V, true), false, 'seen in 6.3.4: no popup');
     // Damaged records count as not seen.
     for (const bad of [42, '', '  ', null, true, ['4.2.0']]) {
         assert.equal(shouldShowWhatsNew({ whatsNewSeen: bad }, V, true), true, JSON.stringify(bad));
@@ -181,19 +182,22 @@ const chartOfSlide = (id: string) => whatsNewChartOf(slideById(id).chart ?? '');
 type Tool = { type: string; step?: number; [key: string]: unknown };
 const toolsOf = (chart: Record<string, unknown>) => (chart.tools as Tool[]) ?? [];
 
-const ALL_IDS = ['formulaMarks', 'axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'];
-/** The slide of 6.3.3: the formulas of a note highlighted your way. */
-const NEWEST_IDS = ['formulaMarks'];
-/** The slides of 6.3.1 and 6.3.3: axis name places, charts as columns again (a setting now, off by default), and the one of 6.3.3. */
-const PATCH_IDS = ['formulaMarks', 'axisNames', 'columns'];
+const ALL_IDS = ['complex', 'formulaMarks', 'axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'];
+/** The slide of 6.3.4: formulas with i open the complex plane. */
+const NEWEST_IDS = ['complex'];
+/** The slides of 6.3.3 and 6.3.4: the formulas of a note highlighted your way, and formulas with i. */
+const LATE_IDS = ['complex', 'formulaMarks'];
+/** The slides of 6.3.1, 6.3.3 and 6.3.4: axis name places, charts as columns again (a setting now, off by default), and the later ones. */
+const PATCH_IDS = ['complex', 'formulaMarks', 'axisNames', 'columns'];
 /** The slides of 6.3 and its patches. */
-const NEW_IDS = ['formulaMarks', 'axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema'];
-const PICTURE_IDS = ['formulaMarks', 'columns', 'resize', 'noteDrag', 'labels'];
+const NEW_IDS = ['complex', 'formulaMarks', 'axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema'];
+const PICTURE_IDS = ['complex', 'formulaMarks', 'columns', 'resize', 'noteDrag', 'labels'];
 
-test('whats new: fourteen slides, newest first: the one of 6.3.3, the two of 6.3.1, the four of 6.3, then the seven of 6.0 with the film last', () => {
+test('whats new: fifteen slides, newest first: the one of 6.3.4, the one of 6.3.3, the two of 6.3.1, the four of 6.3, then the seven of 6.0 with the film last', () => {
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.id), ALL_IDS);
-    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.since), [...NEWEST_IDS.map(() => '6.3.3'), ...PATCH_IDS.slice(NEWEST_IDS.length).map(() => '6.3.1'), ...NEW_IDS.slice(PATCH_IDS.length).map(() => '6.3.0'), ...ALL_IDS.slice(NEW_IDS.length).map(() => '6.0.0')]);
+    assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.since), ['6.3.4', '6.3.3', ...PATCH_IDS.slice(LATE_IDS.length).map(() => '6.3.1'), ...NEW_IDS.slice(PATCH_IDS.length).map(() => '6.3.0'), ...ALL_IDS.slice(NEW_IDS.length).map(() => '6.0.0')]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.title), [
+        'Complex numbers in your notes',
         'Highlight formulas your way',
         'Axis names where you want them',
         'Text beside your charts',
@@ -210,6 +214,7 @@ test('whats new: fourteen slides, newest first: the one of 6.3.3, the two of 6.3
         'Every idea deserves a picture',
     ]);
     assert.deepEqual(WHATS_NEW_SLIDES.map((x) => x.label), [
+        'Hover a formula with i',
         'Setting: Formula highlight style',
         'Live: names below and beside',
         'Setting: Charts as columns',
@@ -228,14 +233,14 @@ test('whats new: fourteen slides, newest first: the one of 6.3.3, the two of 6.3
     assert.equal(slideById('film').text, 'See all of 6.0 in two minutes.');
     assert.equal(WHATS_NEW_FILM_SLIDE, WHATS_NEW_SLIDES.length - 1);
     assert.equal(WHATS_NEW_TITLE, 'Easy Graphs Charts and TikZ 6');
-    assert.equal(WHATS_NEW_VERSION, '6.3.3');
+    assert.equal(WHATS_NEW_VERSION, '6.3.4');
     // The newest slides carry the popup's version: who saw it sees none of them again.
     assert.equal(compareVersions(WHATS_NEW_SLIDES[0].since, WHATS_NEW_VERSION), 0);
     for (const x of WHATS_NEW_SLIDES) assert.ok(compareVersions(x.since, WHATS_NEW_VERSION) <= 0, `${x.id} is from after the popup's version`);
     // The note features show a picture; every other slide but the film a live chart; the labels slide has a chart for Try it.
     for (const x of WHATS_NEW_SLIDES) {
         assert.equal(!!x.picture, PICTURE_IDS.includes(x.id), `${x.id}: picture ${x.picture}`);
-        assert.equal(!!x.chart, x.id !== 'film' && x.id !== 'formulaMarks' && x.id !== 'columns' && x.id !== 'resize' && x.id !== 'noteDrag', `${x.id}: chart ${!!x.chart}`);
+        assert.equal(!!x.chart, x.id !== 'film' && x.id !== 'complex' && x.id !== 'formulaMarks' && x.id !== 'columns' && x.id !== 'resize' && x.id !== 'noteDrag', `${x.id}: chart ${!!x.chart}`);
         assert.equal(!!x.alt, !!x.picture, `${x.id}: alt text "${x.alt}"`);
     }
     assert.equal(slideById('fractal').chart, WHATS_NEW_CHART_TEXT);
@@ -257,7 +262,8 @@ test('whats new: the axis names slide puts the x name below the numbers and the 
 
 test('whats new: an update shows only the slides after the popup seen last, newest first; no record shows all', () => {
     const ids = (seen?: unknown) => slidesFor(seen).map((x) => x.id);
-    // 6.0 to 6.2.5 recorded the popup of 6.0: the slides of 6.3 and its patches. 6.3.0 recorded its own: those of 6.3.1 and 6.3.3. 6.3.1 and 6.3.2: the one of 6.3.3.
+    // 6.0 to 6.2.5 recorded the popup of 6.0: the slides of 6.3 and its patches. 6.3.0 recorded its own: those of 6.3.1, 6.3.3 and 6.3.4.
+    // 6.3.1 and 6.3.2: those of 6.3.3 and 6.3.4. 6.3.3: the one of 6.3.4.
     assert.deepEqual(ids('6.0.0'), NEW_IDS);
     assert.deepEqual(ids('6.3.0'), PATCH_IDS);
     for (const seen of ['6.2.5', '6.0', ' 6.0.0 ']) assert.deepEqual(ids(seen), NEW_IDS, seen);
@@ -265,8 +271,9 @@ test('whats new: an update shows only the slides after the popup seen last, newe
     for (const seen of ['5.0.0', '5.2.0', '4.10.0', '4.2.0']) assert.deepEqual(ids(seen), ALL_IDS, seen);
     for (const seen of [undefined, null, '', '  ', 42, true, ['6.0.0'], {}]) assert.deepEqual(ids(seen), ALL_IDS, JSON.stringify(seen));
     // Seen already: nothing new (the popup would not open; the command passes no version).
-    assert.deepEqual(ids('6.3.1'), NEWEST_IDS);
-    assert.deepEqual(ids('6.3.3'), []);
+    assert.deepEqual(ids('6.3.1'), LATE_IDS);
+    assert.deepEqual(ids('6.3.3'), NEWEST_IDS);
+    assert.deepEqual(ids('6.3.4'), []);
     assert.deepEqual(ids('7.0.0'), []);
     // Numbers, not strings: 6.10 is after 6.3.
     assert.deepEqual(ids('6.10.0'), []);
@@ -306,18 +313,20 @@ test('whats new: the title says what is new in 6.3 when only its slides show, in
     const patch = whatsNewHeading(slidesFor('6.3.0'));
     assert.equal(text(patch), "What's new in 6.3");
     assert.equal(patch.version, '6.3');
-    // From 6.3.1 or 6.3.2: the slide of 6.3.3 alone.
-    const newest = whatsNewHeading(slidesFor('6.3.1'));
-    assert.equal(text(newest), "What's new in 6.3.3");
-    assert.equal(newest.version, '6.3.3');
+    // From 6.3.1 or 6.3.2: the slides of 6.3.3 and 6.3.4, two releases of 6.3.
+    assert.equal(text(whatsNewHeading(slidesFor('6.3.1'))), "What's new in 6.3");
+    // From 6.3.3: the slide of 6.3.4 alone.
+    const newest = whatsNewHeading(slidesFor('6.3.3'));
+    assert.equal(text(newest), "What's new in 6.3.4");
+    assert.equal(newest.version, '6.3.4');
     assert.equal(tIn('ja', 'panels.whatsNew.titleIn', { version: '6.3' }), '6.3 の新機能');
     for (const lang of ['en', 'ja'] as const) assert.ok(tIn(lang, 'panels.whatsNew.titleIn').includes('{version}'), `${lang}: the title has no place for the version`);
     // The slides of two releases but not all: the name with its version, as for all.
-    assert.deepEqual(whatsNewHeading(WHATS_NEW_SLIDES.slice(3, 8)), all);
+    assert.deepEqual(whatsNewHeading(WHATS_NEW_SLIDES.slice(4, 9)), all);
 });
 
 test('whats new: every line is short, plain and free of em dashes, in English and Japanese', () => {
-    const keys = ['axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
+    const keys = ['complex', 'axisNames', 'columns', 'resize', 'noteDrag', 'labels', 'extrema', 'flow', 'chaos', 'ml', 'steps', 'fractal', 'ask', 'film'] as const;
     for (const lang of ['en', 'ja'] as const) {
         for (const id of keys) {
             const title = tIn(lang, `panels.whatsNew.${id}.title`);

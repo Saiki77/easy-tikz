@@ -25,6 +25,8 @@ export const plugin = {
     'plugin.formula.kind.polar': 'Polar curve',
     'plugin.formula.kind.equation': 'Curve',
     'plugin.formula.kind.region': 'Region',
+    'plugin.formula.kind.complex': 'Complex number', // 6.3.4
+    'plugin.formula.kind.complexCurve': 'Complex curve', // 6.3.4
     'plugin.formula.saveDefault': 'Save as default',
     'plugin.formula.defaultSaved': 'Saved: charts of formulas now look like this one.',
     'plugin.formula.saveDefault3D': 'Save as 3D default',

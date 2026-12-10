@@ -41,6 +41,7 @@ import {
     trapEscape,
     uniqueId,
 } from './kit';
+import { shownName } from '../greek'; // 6.3.4
 
 export interface SlidersDockHandle {
     el: HTMLElement;
@@ -925,7 +926,7 @@ export function createSlidersDock(parent: HTMLElement, host: PanelHost): Sliders
         return {
             el: pill,
             sync: (p, isExpanded) => {
-                nameEl.setText(p.name);
+                nameEl.setText(shownName(p.name)); // 6.3.4: phi is φ
                 valueEl.setText(formatValue(p.value, p.step));
                 const playing = anims.has(p.name);
                 pill.toggleClass('is-playing', playing);

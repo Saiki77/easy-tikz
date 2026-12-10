@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.4] - 2026-12-10
+
+Complex numbers in your notes.
+
+### Added
+
+- **Formulas with i.** A formula of a note with the imaginary unit i had no card: the reader dropped every formula with a lone i, and the recognition network calls them none. Now it opens the complex plane (axes Re and Im, the same unit on both), with both settings of **Formula recognition**. A complex number is an arrow from 0, labelled as the formula names it: `$z = 3 + 4i$`, `$z = a + bi$` and `$z = x + iy$` (sliders a and b), `$z = re^{i\varphi}$` and `$z = r(\cos\varphi + i\sin\varphi)$` (r from 0 to 3, φ once around, and a dashed ring of radius |z|), `$\omega = e^{2\pi i k/n}$` (whole-number sliders k and n), Euler's formula with θ as the slider φ. A complex curve in t, `$z(t) = e^{it}$` or `$z(t) = e^{(-0.1 + i)t}$`, draws its points for t from 0 to 2π. A formula whose values are real keeps its own chart: `$r = |1 + e^{i\theta}|$` is a polar curve, `$f(x) = \Re(e^{ix})$` a function. i as an index (`x_i`, `\sum_{i=1}^n`, `i = 1, \dots, n`, `a_i = a_{i-1} + i`) and identities of numbers (`e^{i\pi} + 1 = 0`, `i^2 = -1`) open nothing new.
+- **Greek slider names.** A slider named phi, lambda or omega shows as φ, λ or ω in the cards of formulas, in the slider strip under a chart in a note and in the editor's slider pills. The name in formulas and chart lines stays.
+
+### Fixed
+
+- **A function with complex values** (`r(\theta) = 2 + i`, `e^{i\theta}` as a radius, `e^{ix}` as a function) drew nothing and said nothing, as real stays real. Its field now says "This formula gives complex numbers, not real ones" and names what draws: `|...|`, `\Re(...)`, `\Im(...)` or the parametric curve `(\Re(...), \Im(...))`.
+- **i as a slider.** In `$r(\varphi) = |1 + i\varphi|$` the card made i a slider. i is the imaginary unit in every card now.
+- **Cards of formulas without real values.** A formula whose chart has no real value in its view (a function or a surface that is complex everywhere) opened an empty card; it opens none now.
+- `a\varphi` read as one name, aphi, in the cards of formulas (`\phi` and `\theta` were already words of their own).
+
 ## [6.3.3] - 2026-12-10
 
 Formulas highlighted your way, and polish for the formulas of a note, polar curves and 3D points.

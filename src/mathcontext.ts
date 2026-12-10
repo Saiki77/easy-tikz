@@ -885,7 +885,7 @@ export class MathContext {
         try {
             switch (kind) {
                 case 'fn1':
-                    this.fn1(s, fnKind);
+                    this.realValues(this.fn1(s, fnKind), s, fnKind);
                     break;
                 case 'fn2':
                     this.fn2(s);
@@ -925,6 +925,30 @@ export class MathContext {
             if (e instanceof NonFiniteError && this.depSets(s).derived.size > 0) return { ok: true };
             return issueOf(e);
         }
+    }
+
+    /**
+     * 6.3.4: a function with the imaginary unit whose every value is complex
+     * (r(θ) = e^{iθ}, 2 + i) draws nothing, as real stays real: say so, and
+     * how to draw it, instead of an empty chart. Checked where a value exists
+     * at all (an imaginary part), at the sliders' current values.
+     */
+    private realValues(f: (v: number) => number, src: string, fnKind?: FunctionKind): void {
+        if (!/(?<![A-Za-z\\])i|\\mathrm\s*\{\s*i\s*\}/.test(src.replace(/_\s*(?:\{[^{}]*\}|\S)/g, ' '))) return;
+        let im: (v: number) => number;
+        try {
+            im = this.fn1(src.includes('\\') ? `\\Im(${src})` : `im(${src})`, fnKind);
+        } catch {
+            return;
+        }
+        const at = fnKind === 'polar' || fnKind === 'parametric' ? [0.37, 1.1, 1.9, 2.6, 3.4, 4.2, 5.5] : [-3.7, -2.2, -1.3, -0.4, 0.37, 1.1, 2.6, 4.2];
+        let complex = 0;
+        for (const v of at) {
+            if (Number.isFinite(f(v))) return;
+            const y = im(v);
+            if (Number.isFinite(y) && Math.abs(y) > 1e-12) complex++;
+        }
+        if (complex) throw new ExprError(msg('problems.math.complexValues'));
     }
 
     // ---------------------------------------------------------- translate

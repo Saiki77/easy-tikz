@@ -1580,6 +1580,65 @@ if (started) {
                 return `5 cards in a row, ${Math.max(...took)} ms at most`;
             });
         }
+        // 6.3.4: formulas with the imaginary unit i open the complex plane, in both views and both settings of Formula recognition
+        // (the network calls them none); a formula with real values keeps its chart; i as an index opens nothing.
+        const complexNote = 'Complex 6.3.4';
+        const complexText = 'Polar form $z = r e^{i\\varphi}$, a number $z = 3 + 4i$, a curve $z(t) = e^{it}$, real values $r = |1 + e^{i\\theta}|$, an index $x_i$.\n';
+        for (const [mode, root] of [['reading', '.workspace-leaf.mod-active .markdown-reading-view'], ['live', '.workspace-leaf.mod-active .cm-content']]) {
+            await check(`formulas (6.3.4): a formula with i opens the complex plane (an arrow with sliders r and φ, a number, a curve), real values their chart, an index nothing, Smart and Rules, ${mode === 'reading' ? 'Reading view' : 'Live Preview'}`, async () => {
+                await obs.writeNote(complexNote, complexText);
+                const seen = [];
+                try {
+                    for (const recognition of ['smart', 'rules']) {
+                        await obs.call((r) => {
+                            const p = app.plugins.plugins['easy-tikz'];
+                            p.data.formulaRecognition = r;
+                            p.refreshFormulaMarks();
+                        }, recognition);
+                        await obs.openNote(complexNote, { mode, cursor: 'end' });
+                        await obs.sleep(1200);
+                        await obs.call(() => app.plugins.plugins['easy-tikz'].formulaHover.close());
+                        const maths = await obs.call((sel) => Array.from(document.querySelectorAll(`${sel} .math`)).map((m) => {
+                            const r = m.getBoundingClientRect();
+                            return { x: r.left + Math.min(r.width / 2, 30), y: r.top + r.height / 2, mark: m.dataset.etzMark };
+                        }), root);
+                        assert(maths.length === 5, `${recognition}: the note shows ${maths.length} formulas`);
+                        assert(maths.map((m) => m.mark).join('') === '11110', `${recognition}: the marks are ${maths.map((m) => m.mark).join('')}`);
+                        const want = ['Complex number', 'Complex number', 'Complex curve', 'Polar curve'];
+                        for (let i = 0; i < 5; i++) {
+                            await obs.call(() => app.plugins.plugins['easy-tikz'].formulaHover.close());
+                            await obs.mouse.move({ x: 5, y: 5 });
+                            await obs.sleep(150);
+                            await obs.mouse.move(maths[i], { steps: 4 });
+                            if (i === 4) {
+                                // The index: no card after the open delay and more.
+                                await obs.sleep(900);
+                                assert(!(await obs.call(() => !!document.querySelector('.etz-formula-pop'))), `${recognition}: x_i opened a card`);
+                                continue;
+                            }
+                            await obs.waitFor(() => obs.call(() => !!document.querySelector('.etz-formula-pop .etz-formula-chart svg')), { timeout: 2500, message: `${recognition}: the card of formula ${i + 1}` });
+                            const card = await obs.call(() => {
+                                const pop = document.querySelector('.etz-formula-pop');
+                                const id = pop.getAttribute('aria-labelledby');
+                                return { kind: (id && document.getElementById(id)?.textContent) || '', sliders: Array.from(pop.querySelectorAll('.etz-formula-name')).map((n) => n.textContent) };
+                            });
+                            assert(card.kind.includes(`(${want[i]})`), `${recognition}: formula ${i + 1} opened "${card.kind}", not ${want[i]}`);
+                            if (i === 0) assert(card.sliders.join(',') === 'r,φ', `${recognition}: the sliders of the polar form are ${JSON.stringify(card.sliders)}`);
+                            seen.push(want[i]);
+                        }
+                    }
+                } finally {
+                    await obs.call(() => {
+                        const p = app.plugins.plugins['easy-tikz'];
+                        p.data.formulaRecognition = 'smart';
+                        p.formulaHover.close();
+                        p.refreshFormulaMarks();
+                    });
+                    await obs.mouse.move({ x: 5, y: 5 });
+                }
+                return `${seen.length} cards: ${seen.slice(0, 4).join(', ')}; sliders r and φ; x_i none`;
+            });
+        }
         await check('formulas (6.3.3): the dotted line is at one height under the formulas of a line, lower under a fraction, and under (not on) a block formula', async () => {
             await obs.writeNote(polishNote, polishText);
             await obs.openNote(polishNote, { mode: 'reading' });
@@ -1679,11 +1738,30 @@ if (started) {
                 assert(!filled.line && alpha(filled.fill) > 0.05 && filled.radius !== '0px' && filled.colour === '', `the highlight: ${JSON.stringify(filled)}`);
                 assert(filled.height === before.height, `the formula's box changed with the highlight: ${before.height} to ${filled.height}`);
                 await obs.waitFor(async () => !!(await row('Highlight colour')) && !!(await row('Rounded highlight corners')), { timeout: 3000, message: 'the settings of the highlight' });
-                // Corners: a real click on the toggle.
-                const round = await row('Rounded highlight corners');
+                // Corners: a real click on the toggle, once the rows that just appeared stand still (row() scrolls the setting
+                // into view; a click on a place read while the page still moved can miss the toggle, as in 1 of the 6.3.4 runs).
+                let round = await row('Rounded highlight corners');
+                for (let k = 0; k < 10; k++) {
+                    await obs.sleep(100);
+                    const again = await row('Rounded highlight corners');
+                    const still = again && again.toggle && round.toggle && Math.abs(again.toggle.x - round.toggle.x) < 0.5 && Math.abs(again.toggle.y - round.toggle.y) < 0.5;
+                    round = again;
+                    if (still) break;
+                }
                 assert(round.toggle && round.toggle.on, `the corners toggle: ${JSON.stringify(round)}`);
                 await click(round.toggle);
-                await obs.waitFor(async () => (await look()).radius === '0px', { timeout: 3000, message: 'square corners after the click' });
+                let missed = false;
+                try {
+                    await obs.waitFor(async () => (await look()).radius === '0px', { timeout: 1500, message: 'square corners after the click' });
+                } catch (e) {
+                    // The toggle still on: the click missed it (a second click, said in the result). The toggle off and the corners round: a real failure.
+                    const after = await row('Rounded highlight corners');
+                    if (!after || !after.toggle || !after.toggle.on) throw new Error(`the toggle went off and the corners stayed round: ${JSON.stringify({ after, look: await look() })}`);
+                    missed = true;
+                    await click(after.toggle);
+                    await obs.waitFor(async () => (await look()).radius === '0px', { timeout: 3000, message: 'square corners after a second click' });
+                }
+                if (missed) console.log('      note: the first click on the corners toggle missed it');
                 assert((await look()).classes === 'etz-formula-fill etz-formula-marks etz-formula-square', `the classes: ${(await look()).classes}`);
                 // Colour: Theme colour, then Custom with its picker.
                 const colour = await row('Highlight colour');
@@ -2744,8 +2822,8 @@ if (started) {
             assert(state.title === WHATS_NEW.WHATS_NEW_TITLE, `the title is "${state.title}"`);
             // A slideshow of every slide (no record of a popup seen): one dot per slide, the newest first, and the film in the header.
             const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
-            assert(state.slides === 14 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
-            assert(state.slideTitle === 'Highlight formulas your way', `the first slide is "${state.slideTitle}"`);
+            assert(state.slides === 15 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
+            assert(state.slideTitle === 'Complex numbers in your notes', `the first slide is "${state.slideTitle}"`);
             assert(/^Watch the film\s*2:21$/.test(state.film), `the header's film button says "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank (an icon id Obsidian does not know)`);
             // The pendulum's field (a slide of 6.0): its particles move on the live canvas.
@@ -2834,16 +2912,16 @@ if (started) {
                 return `${text.length}:${h}`;
             });
         // 6.3: an update shows only the slides newer than the popup the user saw last.
-        // 6.3.3: an update from 6.3.1 or 6.3.2 shows the one slide of 6.3.3: the formulas of a note highlighted your way (a picture).
-        await check('what\'s new: an update from 6.3.2 (the popup of 6.3.1 seen) shows only the slide of 6.3.3, titled What\'s new in 6.3.3: formulas highlighted your way, with its picture', async () => {
-            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.1' }, null, 2));
+        // 6.3.4: an update from 6.3.3 shows the one slide of 6.3.4: formulas with i open the complex plane (a picture).
+        await check('what\'s new: an update from 6.3.3 (its popup seen) shows only the slide of 6.3.4, titled What\'s new in 6.3.4: complex numbers in your notes, with its picture', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.3' }, null, 2));
             await reloadPlugin();
-            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.2' });
-            const news = WHATS_NEW.slidesFor('6.3.1');
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.3' });
+            const news = WHATS_NEW.slidesFor('6.3.3');
             const state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'formulaMarks' && state.slides === 1, `${news.map((x) => x.id)}: ${state.slides} slides`);
-            assert(state.title === "What's new in 6.3.3", `the title is "${state.title}"`);
-            assert(state.slideTitle === 'Highlight formulas your way' && !state.tryIt, `the slide: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
+            assert(news.map((x) => x.id).join(',') === 'complex' && state.slides === 1, `${news.map((x) => x.id)}: ${state.slides} slides`);
+            assert(state.title === "What's new in 6.3.4", `the title is "${state.title}"`);
+            assert(state.slideTitle === 'Complex numbers in your notes' && !state.tryIt, `the slide: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
             await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the slide to load' });
             const pic = (await whatsNewState()).picture;
             assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,' && pic.alt.length > 30, `the picture: ${JSON.stringify(pic)}`);
@@ -2853,18 +2931,42 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened a second time');
             return `${state.slideTitle}; ${pic.width} x ${pic.height}`;
         });
+        // 6.3.3: an update from 6.3.1 or 6.3.2 shows the slides of 6.3.3 and 6.3.4 (two pictures).
+        await check('what\'s new: an update from 6.3.2 (the popup of 6.3.1 seen) shows the slides of 6.3.4 and 6.3.3, titled What\'s new in 6.3, each with its picture', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.1' }, null, 2));
+            await reloadPlugin();
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.2' });
+            const news = WHATS_NEW.slidesFor('6.3.1');
+            let state = await whatsNewState();
+            assert(news.map((x) => x.id).join(',') === 'complex,formulaMarks' && state.slides === 2 && state.counter === '1 / 2', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
+            const titles = [];
+            for (let k = 0; k < 2; k++) {
+                state = await whatsNewSlide(k);
+                assert(state.slideTitle === news[k].title && !state.tryIt, `slide ${k + 1}: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
+                await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: `the picture of ${news[k].id} to load` });
+                const pic = (await whatsNewState()).picture;
+                assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,' && pic.alt.length > 30, `${news[k].id}: ${JSON.stringify(pic)}`);
+                titles.push(state.slideTitle);
+            }
+            await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
+            await clickWhatsNewButton('Close');
+            await reloadPlugin();
+            assert((await whatsNewState()).count === 0, 'the popup opened a second time');
+            return titles.join(', ');
+        });
         // 6.3.1: an update from 6.3.0 shows the slides of 6.3.1 too: axis name places (a live chart) and charts as columns (now a setting, off by default).
-        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the slides after it, titled What\'s new in 6.3: the one of 6.3.3, then axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
+        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the slides after it, titled What\'s new in 6.3: the ones of 6.3.4 and 6.3.3, then axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.0' });
             const news = WHATS_NEW.slidesFor('6.3.0');
             let state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'formulaMarks,axisNames,columns' && state.slides === 3 && state.counter === '1 / 3', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(news.map((x) => x.id).join(',') === 'complex,formulaMarks,axisNames,columns' && state.slides === 4 && state.counter === '1 / 4', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.slideTitle === news[0].title, `slide 1 is "${state.slideTitle}"`);
-            state = await whatsNewSlide(1);
-            assert(state.slideTitle === news[1].title && state.chart && state.tryIt, `slide 2: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
+            state = await whatsNewSlide(2);
+            assert(state.slideTitle === news[2].title && state.chart && state.tryIt, `slide 3: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
             // The x name of the live chart stands under the plot, the y name is turned.
             const placed = await obs.call(() => {
                 const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
@@ -2877,8 +2979,8 @@ if (started) {
                 return x && y ? { xBelow: (x.top - s.top) / s.height, xMiddle: ((x.left + x.right) / 2 - s.left) / s.width, yTurned: y.height > y.width } : null;
             });
             assert(placed && placed.xBelow > 0.8 && placed.xMiddle > 0.35 && placed.xMiddle < 0.65 && placed.yTurned, `the axis names of the slide: ${JSON.stringify(placed)}`);
-            state = await whatsNewSlide(2);
-            assert(state.slideTitle === news[2].title, `slide 3 is "${state.slideTitle}"`);
+            state = await whatsNewSlide(3);
+            assert(state.slideTitle === news[3].title, `slide 4 is "${state.slideTitle}"`);
             await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the columns slide to load' });
             await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
             await clickWhatsNewButton('Close');
@@ -2886,13 +2988,13 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened a second time');
             return `${news.map((x) => x.title).join(', ')}; x name at ${Math.round(placed.xBelow * 100)} % of the height`;
         });
-        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the seven slides of 6.3 and its patches, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
+        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the eight slides of 6.3 and its patches, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.0.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
             const news = WHATS_NEW.slidesFor('6.0.0');
             let state = await whatsNewState();
-            assert(news.length === 7 && state.slides === 7 && state.current === 0 && state.counter === '1 / 7', `${state.slides} slides, "${state.counter}"`);
+            assert(news.length === 8 && state.slides === 8 && state.current === 0 && state.counter === '1 / 8', `${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.film === '', `the header has the film: "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank`);
