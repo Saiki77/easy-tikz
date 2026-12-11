@@ -18,13 +18,21 @@
     margin-bottom: 8px;
 }
 
+/* 6.3.5: two columns of at least 360 px where they fit, else one under the other; the plugin puts the groups into
+   them (balance in wordsModal.ts). Not CSS columns: Obsidian's review calls them only partly supported. */
 .etz-words-groups {
-    columns: 360px 2;
-    column-gap: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+    align-items: flex-start;
+}
+
+.etz-words-col {
+    flex: 1 1 360px;
+    min-width: 0;
 }
 
 .etz-words-group {
-    break-inside: avoid;
     padding-block: 6px 12px;
 }
 

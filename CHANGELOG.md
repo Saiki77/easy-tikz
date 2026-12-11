@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.5] - 2026-12-11
+
+### Fixed
+
+- **Warnings of the automated review** on the plugin's page in the community directory (42 for 6.3.4). The styles no longer name MathJax's elements (`mjx-container`, `mjx-math`, `mjx-mtr`, `mjx-mlabeledtr`, `mjx-mtd`): the plugin gives a formula's box a class of its own, and finds the rows of a block by its own mark. The block of a chart in Live Preview is found by its language and a class of the plugin, not by `:has`. The **Chart words** window puts its groups into two columns itself, as CSS columns did. One unneeded type assertion is gone, and the small headings of the Help reference no longer use the name `sub`, which the scan took for the old `String.prototype.sub`. Nothing changes in how charts, formulas and windows look.
+
 ## [6.3.4] - 2026-12-10
 
 Complex numbers in your notes.

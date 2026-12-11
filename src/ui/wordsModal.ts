@@ -33,6 +33,9 @@ export class ChartWordsModal extends Modal {
     private before: ChartWords;
     private draft: ChartWords;
     private listEl!: HTMLElement;
+    /** 6.3.5: the two columns of groups (balance) and the groups in their order. */
+    private cols: HTMLElement[] = [];
+    private groupEls: HTMLElement[] = [];
     private bundlesEl!: HTMLElement;
     private search = '';
 
@@ -117,8 +120,12 @@ export class ChartWordsModal extends Modal {
 
     private renderPieces() {
         this.listEl.empty();
+        // 6.3.5: two columns of groups (balance), in place of CSS columns (only partly supported in Obsidian, says its review).
+        this.cols = [this.listEl.createDiv({ cls: 'etz-words-col' }), this.listEl.createDiv({ cls: 'etz-words-col' })];
+        this.groupEls = [];
         for (const group of GROUPS) {
-            const box = this.listEl.createEl('section', { cls: 'etz-words-group' });
+            const box = this.cols[0].createEl('section', { cls: 'etz-words-group' });
+            this.groupEls.push(box);
             const h = box.createEl('h3', { cls: 'etz-words-h', text: t(GROUP_TITLES[group]) });
             h.id = uniqueId('words-group');
             box.setAttr('aria-labelledby', h.id);
@@ -197,5 +204,28 @@ export class ChartWordsModal extends Modal {
         for (const group of Array.from(this.listEl.querySelectorAll<HTMLElement>('.etz-words-group'))) {
             group.toggleClass('tikz-hidden', !group.querySelector('.etz-words-piece:not(.tikz-hidden)'));
         }
+        this.balance();
+    }
+
+    /**
+     * The groups in two columns, in their order, split where the longer column is shortest (a heading and each shown
+     * row count one), as CSS columns balanced them; on a tie the first column takes more. Narrow, the columns stand
+     * one under the other (words.css).
+     */
+    private balance() {
+        const sizes = this.groupEls.map((g) => (g.hasClass('tikz-hidden') ? 0 : 1 + g.querySelectorAll('.etz-words-piece:not(.tikz-hidden)').length));
+        const total = sizes.reduce((a, b) => a + b, 0);
+        let split = 0;
+        let shortest = Infinity;
+        let first = 0;
+        for (let k = 0; k <= sizes.length; k++) {
+            const longer = Math.max(first, total - first);
+            if (longer <= shortest) {
+                shortest = longer;
+                split = k;
+            }
+            first += sizes[k] ?? 0;
+        }
+        this.groupEls.forEach((g, i) => (i < split ? this.cols[0] : this.cols[1]).appendChild(g));
     }
 }

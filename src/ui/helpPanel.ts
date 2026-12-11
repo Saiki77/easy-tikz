@@ -66,7 +66,7 @@ type Block =
     /** Example card with an "Open example" button; id of an EXAMPLES entry. */
     | { example: string }
     /** Small heading inside a section. */
-    | { sub: string }
+    | { subhead: string }
     /** Muted side note. */
     | { note: string };
 
@@ -154,7 +154,7 @@ function makeSections(): Section[] {
                     ],
                 },
                 t('help.ref.text.p2'),
-                { sub: t('help.ref.text.sub1') },
+                { subhead: t('help.ref.text.sub1') },
                 {
                     terms: [
                         ['plot $f(x) = x^2 - 2$', t('help.ref.text.t1')],
@@ -174,7 +174,7 @@ function makeSections(): Section[] {
                 },
                 { note: t('help.ref.text.note') },
                 t('help.ref.text.p3'),
-                { sub: t('help.ref.text.sub2') },
+                { subhead: t('help.ref.text.sub2') },
                 t('help.ref.text.full'),
                 {
                     code: [
@@ -210,7 +210,7 @@ function makeSections(): Section[] {
             about: t('help.ref.expressions.about'),
             blocks: [
                 t('help.ref.expressions.p1'),
-                { sub: t('help.ref.expressions.sub1') },
+                { subhead: t('help.ref.expressions.sub1') },
                 {
                     terms: [
                         ['+  -  *  /', t('help.ref.expressions.t1')],
@@ -221,7 +221,7 @@ function makeSections(): Section[] {
                         ['c ? a : b', t('help.ref.expressions.t6')],
                     ],
                 },
-                { sub: t('help.ref.expressions.sub2') },
+                { subhead: t('help.ref.expressions.sub2') },
                 t('help.ref.expressions.p2'),
                 {
                     code: [
@@ -236,7 +236,7 @@ function makeSections(): Section[] {
                 {
                     list: [t('help.ref.expressions.l1'), t('help.ref.expressions.l2'), t('help.ref.expressions.l3')],
                 },
-                { sub: t('help.ref.expressions.sub3') },
+                { subhead: t('help.ref.expressions.sub3') },
                 {
                     terms: [
                         ['sin cos tan', t('help.ref.expressions.f1')],
@@ -250,9 +250,9 @@ function makeSections(): Section[] {
                         ['pi  π  e', t('help.ref.expressions.f9')],
                     ],
                 },
-                { sub: t('help.ref.expressions.sub4') },
+                { subhead: t('help.ref.expressions.sub4') },
                 t('help.ref.expressions.p4'),
-                { sub: t('help.ref.expressions.sub5') },
+                { subhead: t('help.ref.expressions.sub5') },
                 t('help.ref.expressions.p5'),
             ],
         },
@@ -350,7 +350,7 @@ function makeSections(): Section[] {
                 },
                 t('help.ref.points.p1'),
                 t('help.ref.points.p2'),
-                { sub: t('help.ref.points.sub1') },
+                { subhead: t('help.ref.points.sub1') },
                 t('help.ref.points.p3'),
                 {
                     terms: [
@@ -400,7 +400,7 @@ function makeSections(): Section[] {
             title: t('help.ref.recipes.title'),
             about: t('help.ref.recipes.about'),
             blocks: [
-                { sub: t('help.ref.recipes.sub1') },
+                { subhead: t('help.ref.recipes.sub1') },
                 {
                     list: [
                         t('help.ref.recipes.l1'),
@@ -412,10 +412,10 @@ function makeSections(): Section[] {
                     ],
                 },
                 { example: 'lp' },
-                { sub: t('help.ref.recipes.sub2') },
+                { subhead: t('help.ref.recipes.sub2') },
                 t('help.ref.recipes.p1'),
                 { example: 'levels' },
-                { sub: t('help.ref.recipes.sub3') },
+                { subhead: t('help.ref.recipes.sub3') },
                 t('help.ref.recipes.p2'),
                 { example: 'surplus' },
             ],
@@ -516,8 +516,8 @@ function renderBlock(parent: HTMLElement, block: Block, host: PanelHost): void {
         rich(parent.createEl('p', { cls: 'etz-help-p' }), block);
         return;
     }
-    if ('sub' in block) {
-        parent.createEl('h4', { cls: 'etz-help-sub', text: block.sub });
+    if ('subhead' in block) {
+        parent.createEl('h4', { cls: 'etz-help-sub', text: block.subhead });
         return;
     }
     if ('note' in block) {
@@ -593,7 +593,7 @@ function renderBlock(parent: HTMLElement, block: Block, host: PanelHost): void {
 /** Plain text of a reference block, for the search. */
 function blockText(block: Block): string {
     if (typeof block === 'string') return block;
-    if ('sub' in block) return block.sub;
+    if ('subhead' in block) return block.subhead;
     if ('note' in block) return block.note;
     if ('list' in block) return block.list.join(' ');
     if ('code' in block) return block.code.map((line) => (Array.isArray(line) ? line.join(' ') : line)).join(' ');

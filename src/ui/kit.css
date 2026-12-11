@@ -479,7 +479,7 @@ textarea.etz-input.etz-expr-input:focus-visible {
     zoom: var(--etz-expr-math-zoom, 1);
 }
 
-.etz-expr-math mjx-container {
+.etz-expr-math .MathJax {
     margin: 0;
 }
 

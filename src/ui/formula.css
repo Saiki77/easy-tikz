@@ -170,7 +170,7 @@
     text-align: right;
 }
 
-.etz-formula-from-math mjx-container {
+.etz-formula-from-math .MathJax {
     color: var(--text-muted);
 }
 
@@ -249,12 +249,15 @@
 /* Formulas with a chart in notes (setting Highlight formulas in notes, a
    class on the body): a dotted line under the inline ones, and a tint under
    the pointer and while their card is open. */
-/* Inline: .math-inline in Reading view, a bare span.math in Live Preview. */
+/* Inline: .math-inline in Reading view, a bare span.math in Live Preview. 6.3.5: MathJax's own elements by classes, never
+   by their tag names (Obsidian's review flags unknown type selectors): etz-formula-ink is the class the plugin gives a
+   formula's mjx-math (markMath in formulaHover.ts), a row of a block is the element the plugin marks with data-etz-mark
+   inside a formula marked 'rows', and its cells are the row's children. */
 /* The dotted line under the formula itself (also under the lower part of a fraction), or, in a block of
    rows, under each row that opens a chart (on its cells: a row's background is placed by the table). A
    background, so the line takes no room. */
-body.etz-formula-marks .math[data-etz-mark='1'] mjx-math,
-body.etz-formula-marks .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1'] > mjx-mtd {
+body.etz-formula-marks .math[data-etz-mark='1'] .etz-formula-ink,
+body.etz-formula-marks .math[data-etz-mark='rows'] [data-etz-mark='1'] > * {
     background-image: linear-gradient(to right, color-mix(in srgb, var(--interactive-accent) 70%, transparent) 50%, transparent 50%);
     background-position: left bottom;
     background-repeat: repeat-x;
@@ -264,13 +267,13 @@ body.etz-formula-marks .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[
 /* 6.3.3: the line of one formula sits a fixed way under its baseline, as a text underline, and lower only under a
    formula that reaches lower (a fraction, a subscript). The plugin measures where (--etz-line-y, from the top of
    MathJax's box, in em of the formula); until it has, the line is on the bottom edge as before. */
-body.etz-formula-marks .math[data-etz-mark='1'] mjx-math {
+body.etz-formula-marks .math[data-etz-mark='1'] .etz-formula-ink {
     background-position: left var(--etz-line-y, 100%);
 }
 
 /* The line under a deep formula lies below MathJax's box: the box reaches down for it and gives the room back,
    so the formula takes no more room in its line. */
-body.etz-formula-marks:not(.etz-formula-fill) .math[data-etz-mark='1'] mjx-math.etz-line-room {
+body.etz-formula-marks:not(.etz-formula-fill) .math[data-etz-mark='1'] .etz-formula-ink.etz-line-room {
     padding-bottom: var(--etz-line-room);
     margin-bottom: calc(-1 * var(--etz-line-room));
 }
@@ -290,13 +293,13 @@ body.etz-formula-marks.etz-formula-fill.etz-formula-square {
     --etz-mark-radius: 0;
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] mjx-math {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] .etz-formula-ink {
     position: relative;
     isolation: isolate;
     background-image: none;
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] mjx-math::before {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] .etz-formula-ink::before {
     content: '';
     position: absolute;
     z-index: -1;
@@ -310,27 +313,27 @@ body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] mjx-math::befor
 }
 
 /* A formula broken over two lines of text: the box of each part, not one box from the first part to the last. */
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] mjx-math.etz-fill-wrap {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] .etz-formula-ink.etz-fill-wrap {
     border-radius: var(--etz-mark-radius);
     background-color: var(--etz-mark-fill);
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] mjx-math.etz-fill-wrap::before {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1'] .etz-formula-ink.etz-fill-wrap::before {
     content: none;
 }
 
 /* A block of rows: each row that opens a chart, on its cells. */
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1'] > mjx-mtd {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] [data-etz-mark='1'] > * {
     background-color: var(--etz-mark-fill);
     background-image: none;
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1'] > mjx-mtd:first-child {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] [data-etz-mark='1'] > *:first-child {
     border-top-left-radius: var(--etz-mark-radius);
     border-bottom-left-radius: var(--etz-mark-radius);
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1'] > mjx-mtd:last-child {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] [data-etz-mark='1'] > *:last-child {
     border-top-right-radius: var(--etz-mark-radius);
     border-bottom-right-radius: var(--etz-mark-radius);
 }
@@ -341,12 +344,12 @@ body.etz-formula-marks.etz-formula-fill .math.etz-formula-open {
     background-color: transparent;
 }
 
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1']:hover mjx-math::before,
-body.etz-formula-marks.etz-formula-fill .math.etz-formula-open mjx-math::before,
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1']:hover mjx-math.etz-fill-wrap,
-body.etz-formula-marks.etz-formula-fill .math.etz-formula-open mjx-math.etz-fill-wrap,
-body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1']:hover > mjx-mtd,
-body.etz-formula-marks.etz-formula-fill :is(mjx-mtr, mjx-mlabeledtr).etz-formula-open > mjx-mtd {
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1']:hover .etz-formula-ink::before,
+body.etz-formula-marks.etz-formula-fill .math.etz-formula-open .etz-formula-ink::before,
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='1']:hover .etz-formula-ink.etz-fill-wrap,
+body.etz-formula-marks.etz-formula-fill .math.etz-formula-open .etz-formula-ink.etz-fill-wrap,
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] [data-etz-mark='1']:hover > *,
+body.etz-formula-marks.etz-formula-fill .math[data-etz-mark='rows'] .etz-formula-open > * {
     border-radius: var(--etz-mark-radius);
     background-color: var(--etz-mark-fill-strong);
 }
@@ -361,8 +364,8 @@ body.etz-formula-marks.etz-formula-fill :is(mjx-mtr, mjx-mlabeledtr).etz-formula
 
 body.etz-formula-marks .math[data-etz-mark='1']:hover,
 body.etz-formula-marks .math.etz-formula-open,
-body.etz-formula-marks .math[data-etz-mark='rows'] :is(mjx-mtr, mjx-mlabeledtr)[data-etz-mark='1']:hover > mjx-mtd,
-body.etz-formula-marks :is(mjx-mtr, mjx-mlabeledtr).etz-formula-open > mjx-mtd {
+body.etz-formula-marks .math[data-etz-mark='rows'] [data-etz-mark='1']:hover > *,
+body.etz-formula-marks .math[data-etz-mark='rows'] .etz-formula-open > * {
     border-radius: var(--radius-s);
     background-color: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
 }

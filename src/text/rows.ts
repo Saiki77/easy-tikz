@@ -54,7 +54,7 @@ export function splitRows(text: string): SplitRows {
 /** The rows of a chart, when it holds a list of texts. */
 export function rowsOf(data: Data): string[] | null {
     const rows = data[ROWS_KEY];
-    return Array.isArray(rows) && rows.every((r) => typeof r === 'string') ? (rows as string[]) : null;
+    return Array.isArray(rows) && rows.every((r) => typeof r === 'string') ? rows : null;
 }
 
 /** The chart without its rows (when they are a list of texts; anything else stays a field of its own). */

@@ -290,8 +290,10 @@ button.etz-col-plus-right::before {
 
 /* 6.3.1: in Live Preview the code block's box cut the + and the handles where they stand outside the chart:
    Obsidian gives every block widget `contain: paint` (important) and hides its overflow on hover. The block
-   of a chart draws up to 40 px beyond its box instead; six classes outweigh Obsidian's hover rule (five). */
-.markdown-source-view.mod-cm6 .cm-content > .cm-embed-block.cm-embed-block:has(> .etz-chart-block) {
+   of a chart draws up to 40 px beyond its box instead; six classes outweigh Obsidian's hover rule (five). 6.3.5: the
+   block by its language class (Obsidian's cm-lang-easy-tikz) or the class the chart gives its block (a plain tikz
+   block the plugin draws), not by :has, which Obsidian's review flags as slow. */
+.markdown-source-view.mod-cm6 .cm-content > .cm-embed-block.cm-embed-block:is(.cm-lang-easy-tikz, .etz-chart-embed) {
     overflow: visible;
     overflow-clip-margin: 40px;
 }

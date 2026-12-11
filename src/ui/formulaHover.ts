@@ -1062,6 +1062,8 @@ function rowAt(el: Element | null, math: HTMLElement): number | undefined {
  */
 function markMath(math: HTMLElement, tex: string | null, ctx: NoteContext | undefined, mode: RecognitionMode): void {
     math.dataset.etzSeen = drawnAs(math);
+    // 6.3.5: formula.css finds MathJax's box by this class (no type selector for mjx-math). markMath runs again once MathJax draws.
+    math.querySelector<HTMLElement>('mjx-math')?.addClass('etz-formula-ink');
     if (!tex) {
         math.dataset.etzMark = '0';
         return;

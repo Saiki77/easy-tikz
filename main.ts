@@ -1478,6 +1478,9 @@ class InlineChart {
             // 6.3: the column layouts find the chart by its block element.
             columnCharts.set(this.el, this.columnChart);
             this.el.addClass('etz-chart-block');
+            // 6.3.5: the block widget of Live Preview by a class (columns.css; a plain tikz block has no cm-lang-easy-tikz).
+            const embed = this.el.parentElement;
+            if (embed?.hasClass('cm-embed-block')) embed.addClass('etz-chart-embed');
             this.watchColumn();
         }
 
