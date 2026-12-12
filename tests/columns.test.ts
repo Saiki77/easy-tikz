@@ -15,8 +15,9 @@ import { SettingsManager } from '../src/settings';
 import { parseChartText } from '../src/text/parse';
 import { printChartText, printFullText, printWordsText, writeChartText } from '../src/text/print';
 import { ROWS_KEY, rowLines, safeRow, splitRows } from '../src/text/rows';
-import { COLUMN_END, autoCount, blocksFrom, columnText, endAfterDrop, placeColumnEnd } from '../src/columns/text';
-import { SizeStart, canvasOf, columnFits, columnsSetting, handleShown, keyStep, previewFor, resized, sizePatch } from '../src/columns/size';
+import { COLUMN_END, COLUMN_START, blocksFrom } from '../src/columns/text';
+import { boundLines, placeBounds } from '../src/columns/plan';
+import { SizeStart, canvasOf, columnFits, columnsSetting, handleShown, keyStep, previewFor, resized, resizedLevel, sizePatch } from '../src/columns/size';
 import { DEFAULT_PLUGIN_DATA } from '../src/templates';
 import { HANDLE_OUT, PLUS_OUT, PLUS_SIZE, clipMarginPx, handlesIn, plusPlace } from '../src/columns/edges';
 
@@ -159,85 +160,51 @@ test('columns: the blocks after a chart, as Markdown splits them', () => {
     );
 });
 
-test('columns: a column stops at a rule, at the next chart, and at the end line', () => {
-    const rule = columnText(NOTE, 4, TAGS);
-    assert.deepEqual(
-        rule.blocks.map((b) => b.start),
-        [5, 6, 9, 13, 16]
-    );
-    assert.equal(rule.stop?.start, 19);
-    assert.equal(rule.endLine, -1);
-    const charts = ['```easy-tikz', 'size 4 x 3', '```', 'Beside.', '', '```easy-tikz', 'size 4 x 3', '```', 'Next.'];
-    const next = columnText(charts, 2, TAGS);
-    assert.deepEqual(
-        next.blocks.map((b) => b.start),
-        [3]
-    );
-    assert.equal(next.stop?.kind, 'chart');
-    // Another language's block is text.
-    assert.equal(columnText(charts, 2, new Set(['tikz'])).blocks.length, 3);
-    const ended = columnText([...NOTE.slice(0, 9), COLUMN_END, '', ...NOTE.slice(9)], 4, TAGS);
-    assert.deepEqual(
-        ended.blocks.map((b) => b.start),
-        [5, 6]
-    );
-    assert.equal(ended.endLine, 9);
-    // A drag of the end may still reach every block up to the rule: past the end line, which is no block of its own.
-    assert.deepEqual(
-        ended.all.map((b) => b.start),
-        [5, 6, 11, 15, 18]
-    );
-    assert.deepEqual(rule.all, rule.blocks);
-});
-
-test('columns: letting go of the end writes the end line, removes it on the automatic end, or writes nothing', () => {
-    // A column that ends by itself (3 blocks): back on its own end nothing is written; elsewhere the end line is.
-    assert.equal(endAfterDrop(3, 3, 3, false), 'same');
-    assert.equal(endAfterDrop(2, 3, 3, false), 2);
-    assert.equal(endAfterDrop(5, 3, 3, false), 5);
-    // The layout held 4 blocks when the drag started (it measures the automatic end again then): let go there, nothing.
-    assert.equal(endAfterDrop(4, 3, 4, false), 'same');
-    // An end line after 2 blocks: moved, left where it was, or dragged onto the automatic end, which removes it.
-    assert.equal(endAfterDrop(4, 3, 2, true), 4);
-    assert.equal(endAfterDrop(2, 3, 2, true), 'same');
-    assert.equal(endAfterDrop(3, 3, 2, true), null);
-    // Removing it gives the note as it was before the end line was written.
-    const placed = placeColumnEnd(NOTE, 4, 7, TAGS);
-    assert.deepEqual(placeColumnEnd(placed, 4, null, TAGS), NOTE);
-});
-
-test('columns: a column ends by itself at the first block that starts below the chart', () => {
-    assert.equal(autoCount([], 300), 0);
-    assert.equal(autoCount([0], 300), 1);
-    // The first block is always beside the chart; the rest while they start above its bottom.
-    assert.equal(autoCount([0, 120, 250, 297, 400], 300), 3);
-    assert.equal(autoCount([0, 500], 300), 1);
-    assert.equal(autoCount([0, 100, 200], 300), 3);
+test('columns: the lines of a column: up to a rule, the next chart, and the start line of its column', () => {
+    const at = (lines: string[], open: number, close: number) => {
+        const b = boundLines(lines, open, close, TAGS);
+        return { start: b.start, end: b.end, all: [...b.all].sort((x, y) => x - y) };
+    };
+    const ended = [...NOTE.slice(0, 9), COLUMN_END, '', ...NOTE.slice(9)];
+    assert.deepEqual(at(ended, 1, 4), { start: null, end: 9, all: [9] });
+    // After the rule, or after the next chart, it is another column's line.
+    assert.deepEqual(at([...NOTE, '', COLUMN_END], 1, 4), { start: null, end: null, all: [] });
+    const charts = ['```easy-tikz', 'size 4 x 3', '```', 'Beside.', '', COLUMN_START, '', 'Next.', '', '```easy-tikz', 'size 4 x 3', '```', 'Last.', '', COLUMN_END];
+    assert.deepEqual(at(charts, 0, 2), { start: null, end: null, all: [] });
+    assert.deepEqual(at(charts, 9, 11), { start: 5, end: 14, all: [5, 14] });
 });
 
 test('columns: the end line is written after a block, moved, and removed with its blank line', () => {
-    const placed = placeColumnEnd(NOTE, 4, 7, TAGS);
+    const place = (lines: string[], close: number, after: number | null) => placeBounds(lines, lines.indexOf('```easy-tikz'), close, { start: null, end: after === null ? null : after - close }, TAGS);
+    const placed = place(NOTE, 4, 7);
     assert.deepEqual(placed.slice(5, 12), ['### Instantaneous speed', 'The speed at one moment.', 'It is the derivative.', '', COLUMN_END, '', '$$']);
-    assert.equal(columnText(placed, 4, TAGS).endLine, 9);
     // Moved further down: the old line goes, the new one follows the list.
-    const moved = placeColumnEnd(placed, 4, 16, TAGS);
+    const moved = place(placed, 4, 16);
     assert.equal(moved.filter((l) => l === COLUMN_END).length, 1);
-    const end = columnText(moved, 4, TAGS);
-    assert.deepEqual(
-        end.blocks.map((b) => b.start),
-        [5, 6, 9, 13]
-    );
-    assert.equal(moved[end.endLine - 1], '');
+    const end = moved.indexOf(COLUMN_END);
+    assert.deepEqual([moved[end - 2], moved[end - 1], moved[end + 1]], [placed[16], '', '']);
     // Removed: the note is as it was.
-    assert.deepEqual(placeColumnEnd(placed, 4, null, TAGS), NOTE);
-    assert.deepEqual(placeColumnEnd(moved, 4, null, TAGS), NOTE);
+    assert.deepEqual(place(placed, 4, null), NOTE);
+    assert.deepEqual(place(moved, 4, null), NOTE);
     // After the last line of the note.
     const tail = ['```easy-tikz', 'size 4 x 3', '```', 'Only text.'];
-    assert.deepEqual(placeColumnEnd(tail, 2, 3, TAGS), [...tail, '', COLUMN_END]);
-    assert.deepEqual(placeColumnEnd([...tail, '', COLUMN_END], 2, null, TAGS), tail);
+    assert.deepEqual(place(tail, 2, 3), [...tail, '', COLUMN_END]);
+    assert.deepEqual(place([...tail, '', COLUMN_END], 2, null), tail);
     // Right before the next block, with no blank line between: blank lines keep the end line a block of its own.
     const tight = ['```easy-tikz', '```', '# A', 'b'];
-    assert.deepEqual(placeColumnEnd(tight, 1, 2, TAGS), ['```easy-tikz', '```', '# A', '', COLUMN_END, '', 'b']);
+    assert.deepEqual(place(tight, 1, 2), ['```easy-tikz', '```', '# A', '', COLUMN_END, '', 'b']);
+});
+
+test('size: the bottom edge snaps to the end of the text beside the chart', () => {
+    const start: SizeStart = { wCm: 8, hCm: 7, canvasW: 760, canvasH: 665, shownW: 380, avail: 800, align: 'right' };
+    // The picture is 332.5 px high; the text ends at 300 and at 420.
+    const near = resizedLevel(start, 's', 0, -28, [300, 420]);
+    assert.equal(near.level, true);
+    assert.equal(near.hCm, 6.3);
+    assert.equal(resizedLevel(start, 's', 0, -15, [300, 420]).level, undefined);
+    assert.equal(resizedLevel(start, 's', 0, 84, [300, 420]).hCm, 8.8);
+    // The other handles do not look at the text.
+    assert.deepEqual(resizedLevel(start, 'w', -20, 5, [300]), resized(start, 'w', -20, 5));
 });
 
 // ------------------------------------------------------------------ size

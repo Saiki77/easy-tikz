@@ -2472,6 +2472,129 @@ if (started) {
             return `Reading view: text ${Math.round(a.narrow)} of ${Math.round(a.full)} px; numbers ${a.tick.toFixed(1)} -> ${b.tick.toFixed(1)} px`;
         });
 
+        // 6.3.6: which text is beside a chart: whole paragraphs of its section, from below first, then from above.
+        await check('columns (6.3.6): the text above a chart sits beside it when its section has none below, the next heading starts under the chart, a long paragraph goes on under the chart at the note\'s width, and the grip at the top writes the start line, which a double-click removes (Reading view and Live Preview)', async () => {
+            const note = 'Columns section';
+            const para = (n, k = 1) => `Paragraph ${n} ${'explains what the chart shows and runs over a few lines of the column beside it. '.repeat(k).trim()}`;
+            const block = ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'plot f(x) = x^2 in teal', 'set displayAlign = "right"', 'set displayWidth = 340', '```'].join('\n');
+            const above = `## First\n\n${para(1)}\n\n${para(2)}\n\n${para(3)}\n\n${block}\n\n## Second\n\n${para(4)}\n`;
+            const long = `## First\n\n${block}\n\n${para('long', 14)}\n\n## Second\n\n${para(4)}\n`;
+            // Where the chart is, and the rows of each block's text (the first line that starts with the words).
+            const rows = (words) =>
+                obs.call((words) => {
+                    const view = document.querySelector('.workspace-leaf.mod-active .view-content');
+                    const root = Array.from(view.querySelectorAll('.cm-content, .markdown-preview-sizer')).find((e) => e.offsetParent !== null);
+                    const chart = Array.from(view.querySelectorAll('.etz-inline')).find((e) => e.offsetParent !== null);
+                    if (!root || !chart) return null;
+                    const c = chart.getBoundingClientRect();
+                    const out = { chart: { top: c.top, bottom: c.bottom, left: c.left, right: c.right } };
+                    for (const w of words) {
+                        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                        while (walk.nextNode()) {
+                            const t = walk.currentNode;
+                            if (!t.data.startsWith(w)) continue;
+                            const range = document.createRange();
+                            // The whole line: CodeMirror splits a long one into text nodes of 512 characters.
+                            range.selectNodeContents(t.parentElement.closest('.cm-line, p, h2') ?? t);
+                            const r = Array.from(range.getClientRects()).filter((x) => x.width > 1);
+                            out[w] = { top: r[0].top, bottom: r[r.length - 1].bottom, beside: Math.max(...r.filter((x) => x.top < c.bottom - 4).map((x) => x.right), 0), under: Math.max(...r.filter((x) => x.top >= c.bottom - 4).map((x) => x.right), 0) };
+                            break;
+                        }
+                    }
+                    return out;
+                }, words);
+            const centre = (sel) =>
+                obs.call((sel) => {
+                    const el = Array.from(document.querySelectorAll(`.workspace-leaf.mod-active .view-content ${sel}`)).find((e) => e.offsetParent !== null);
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+                }, sel);
+            const said = [];
+            for (const mode of ['reading', 'live']) {
+                const seen = [];
+                await obs.writeNote(note, above);
+                await obs.openNote(note, { mode, cursor: 'start' });
+                const words = ['Paragraph 1', 'Paragraph 3', 'Second', 'Paragraph 4'];
+                const level = (r) => !!r && !!r['Paragraph 1'] && Math.abs(r['Paragraph 1'].top - r.chart.top) < 14;
+                await obs.waitFor(async () => level(await rows(words)), { timeout: 6000, message: `${mode}: the chart level with the first paragraph above it` });
+                await obs.sleep(400);
+                let r = await rows(words);
+                assert(level(r) && r['Paragraph 3'].beside < r.chart.left && r['Second'].top >= r.chart.bottom - 4, `${mode}, text above: ${JSON.stringify(r)}`);
+                // The grip at the top, one block down: the start line; the chart goes with it.
+                await obs.mouse.move({ x: r.chart.left - 120, y: r.chart.top + 60 }, { steps: 3 });
+                await obs.sleep(250);
+                const grip = await centre('.etz-col-start-grip');
+                assert(grip, `${mode}: no grip at the top of the column`);
+                const first = r.chart.top;
+                await obs.mouse.move(grip, { steps: 2 });
+                await obs.mouse.down();
+                for (let y = grip.y; y < grip.y + 300 && (await rows(words)).chart.top < first + 20; y += 8) await obs.mouse.move({ x: grip.x, y }, { steps: 1 });
+                await obs.mouse.up();
+                await obs.waitFor(async () => /\n\n%% column start %%\n\nParagraph 2/.test(await obs.readNote(note)), { timeout: 5000, message: `${mode}: the start line written by the grip` });
+                await obs.sleep(900);
+                r = await rows([...words, 'Paragraph 2']);
+                assert(Math.abs(r['Paragraph 2'].top - r.chart.top) < 14 && r['Paragraph 1'].beside > r.chart.left, `${mode}, start line: ${JSON.stringify(r)}`);
+                await obs.mouse.move({ x: r.chart.left - 120, y: r.chart.top + 60 }, { steps: 3 });
+                await obs.sleep(250);
+                await obs.mouse.click(await centre('.etz-col-start-grip'), { count: 2 });
+                await obs.waitFor(async () => (await obs.readNote(note)) === above, { timeout: 5000, message: `${mode}: the note as it was after a double-click on the grip` });
+                seen.push('above');
+                // A long paragraph after the chart.
+                await obs.mouse.move({ x: 4, y: 4 }, { steps: 2 });
+                await obs.writeNote(note, long);
+                await obs.openNote(note, { mode, cursor: 'start' });
+                const flows = (q) => !!q && !!q['Paragraph long'] && q['Paragraph long'].under > q.chart.left + 40;
+                await obs.waitFor(async () => flows(await rows(['Paragraph long', 'Second'])), { timeout: 6000, message: `${mode}: the long paragraph under the chart` });
+                await obs.sleep(400);
+                r = await rows(['Paragraph long', 'Second']);
+                assert(r['Paragraph long'].beside < r.chart.left && r['Paragraph long'].top < r.chart.top + 14 && r['Second'].top >= r['Paragraph long'].bottom, `${mode}, long paragraph: ${JSON.stringify(r)}`);
+                seen.push('long');
+                said.push(`${mode}: ${seen.join(', ')}`);
+            }
+            return said.join('; ');
+        });
+
+        // 6.3.6: scrolling past columns moves the text by what is scrolled: no height of a column is guessed wrong.
+        await check('columns (6.3.6): scrolling through a note with six columns moves the text exactly as far as the scroll, down and up (Reading view and Live Preview)', async () => {
+            const note = 'Columns scroll';
+            const para = 'The text of this part explains what its chart shows and runs over a few lines of the column beside it. '.repeat(5).trim();
+            const block = (side) => ['```easy-tikz', 'show x from 0 to 5 and y from 0 to 25', 'size 8 x 7', 'plot f(x) = x^2 in teal', `set displayAlign = "${side}"`, 'set displayWidth = 340', '```'].join('\n');
+            const text = Array.from({ length: 6 }, (_, k) => `## Part ${k + 1}\n\n${k % 2 ? `${para}\n\n${block('left')}` : `${block('right')}\n\n${para} ${para}`}\n\n`).join('');
+            await obs.writeNote(note, text);
+            const out = [];
+            for (const mode of ['reading', 'live']) {
+                await obs.openNote(note, { mode, cursor: 'start', charts: 1 });
+                await obs.sleep(1500);
+                const jumps = [];
+                for (const dir of [1, -1]) {
+                    for (let k = 0; k < 24; k++) {
+                        const off = await obs.call(async (live, d) => {
+                            const box = document.querySelector(`.workspace-leaf.mod-active ${live ? '.cm-scroller' : '.markdown-reading-view .markdown-preview-view'}`);
+                            const r = box.getBoundingClientRect();
+                            let el = null;
+                            for (let y = r.top + r.height / 2; y < r.bottom && !el; y += 9) {
+                                const hit = document.elementFromPoint(r.left + r.width / 2, y)?.closest('.cm-line, .markdown-preview-sizer > div');
+                                if (hit && hit.textContent.trim()) el = hit;
+                            }
+                            if (!el) return 0;
+                            const top = el.getBoundingClientRect().top;
+                            const from = box.scrollTop;
+                            box.scrollTop += d;
+                            for (let i = 0; i < 5; i++) await new Promise((ok) => requestAnimationFrame(ok));
+                            const end = box.scrollTop < 1 || box.scrollTop > box.scrollHeight - box.clientHeight - 2 || box.scrollTop === from;
+                            return end || !el.isConnected ? 0 : Math.round(el.getBoundingClientRect().top - top + d);
+                        }, mode === 'live', dir * 150);
+                        if (Math.abs(off) > 2) jumps.push(`${dir > 0 ? 'down' : 'up'} ${k}: ${off} px`);
+                    }
+                }
+                // The first pass over drawn charts may correct a guess once (as without columns); more is a fault.
+                assert(jumps.length <= 1, `${mode}: the text jumped while scrolling: ${jumps.join(', ')}`);
+                out.push(`${mode}: ${jumps.length} jumps`);
+            }
+            return out.join(', ');
+        });
+
         // 6.3: the text beside a chart keeps the column's width in every state, also under a theme's rules for the
         // note's blocks. Minimal's `.markdown-source-view.mod-cm6 .cm-embed-block:hover { border: 0 }` took the side
         // border of a $$ formula while the pointer was on it (the formula moved under the chart), and its
@@ -2822,8 +2945,8 @@ if (started) {
             assert(state.title === WHATS_NEW.WHATS_NEW_TITLE, `the title is "${state.title}"`);
             // A slideshow of every slide (no record of a popup seen): one dot per slide, the newest first, and the film in the header.
             const all = WHATS_NEW.WHATS_NEW_SLIDES.length;
-            assert(state.slides === 15 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
-            assert(state.slideTitle === 'Complex numbers in your notes', `the first slide is "${state.slideTitle}"`);
+            assert(state.slides === 16 && state.slides === all && state.current === 0 && state.counter === `1 / ${all}`, `${state.slides} slides, slide ${state.current} shown, "${state.counter}"`);
+            assert(state.slideTitle === 'Smarter chart columns', `the first slide is "${state.slideTitle}"`);
             assert(/^Watch the film\s*2:21$/.test(state.film), `the header's film button says "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank (an icon id Obsidian does not know)`);
             // The pendulum's field (a slide of 6.0): its particles move on the live canvas.
@@ -2912,16 +3035,16 @@ if (started) {
                 return `${text.length}:${h}`;
             });
         // 6.3: an update shows only the slides newer than the popup the user saw last.
-        // 6.3.4: an update from 6.3.3 shows the one slide of 6.3.4: formulas with i open the complex plane (a picture).
-        await check('what\'s new: an update from 6.3.3 (its popup seen) shows only the slide of 6.3.4, titled What\'s new in 6.3.4: complex numbers in your notes, with its picture', async () => {
-            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.3' }, null, 2));
+        // 6.3.6: an update from 6.3.4 or 6.3.5 shows the one slide of 6.3.6: the text beside a chart stays in its section (a picture).
+        await check('what\'s new: an update from 6.3.5 (the popup of 6.3.4 seen) shows only the slide of 6.3.6, titled What\'s new in 6.3.6: smarter chart columns, with its picture', async () => {
+            fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.4' }, null, 2));
             await reloadPlugin();
-            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.3' });
-            const news = WHATS_NEW.slidesFor('6.3.3');
+            await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.5' });
+            const news = WHATS_NEW.slidesFor('6.3.4');
             const state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'complex' && state.slides === 1, `${news.map((x) => x.id)}: ${state.slides} slides`);
-            assert(state.title === "What's new in 6.3.4", `the title is "${state.title}"`);
-            assert(state.slideTitle === 'Complex numbers in your notes' && !state.tryIt, `the slide: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
+            assert(news.map((x) => x.id).join(',') === 'sectionText' && state.slides === 1, `${news.map((x) => x.id)}: ${state.slides} slides`);
+            assert(state.title === "What's new in 6.3.6", `the title is "${state.title}"`);
+            assert(state.slideTitle === 'Smarter chart columns' && !state.tryIt, `the slide: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
             await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the slide to load' });
             const pic = (await whatsNewState()).picture;
             assert(pic.width === 2560 && pic.height === 1440 && pic.src === 'data:image/webp;base64,' && pic.alt.length > 30, `the picture: ${JSON.stringify(pic)}`);
@@ -2931,17 +3054,17 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened a second time');
             return `${state.slideTitle}; ${pic.width} x ${pic.height}`;
         });
-        // 6.3.3: an update from 6.3.1 or 6.3.2 shows the slides of 6.3.3 and 6.3.4 (two pictures).
-        await check('what\'s new: an update from 6.3.2 (the popup of 6.3.1 seen) shows the slides of 6.3.4 and 6.3.3, titled What\'s new in 6.3, each with its picture', async () => {
+        // 6.3.3: an update from 6.3.1 or 6.3.2 shows the slides of 6.3.3, 6.3.4 and 6.3.6 (three pictures).
+        await check('what\'s new: an update from 6.3.2 (the popup of 6.3.1 seen) shows the slides of 6.3.6, 6.3.4 and 6.3.3, titled What\'s new in 6.3, each with its picture', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.1' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.2' });
             const news = WHATS_NEW.slidesFor('6.3.1');
             let state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'complex,formulaMarks' && state.slides === 2 && state.counter === '1 / 2', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(news.map((x) => x.id).join(',') === 'sectionText,complex,formulaMarks' && state.slides === 3 && state.counter === '1 / 3', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             const titles = [];
-            for (let k = 0; k < 2; k++) {
+            for (let k = 0; k < 3; k++) {
                 state = await whatsNewSlide(k);
                 assert(state.slideTitle === news[k].title && !state.tryIt, `slide ${k + 1}: ${JSON.stringify({ title: state.slideTitle, tryIt: state.tryIt })}`);
                 await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: `the picture of ${news[k].id} to load` });
@@ -2956,17 +3079,17 @@ if (started) {
             return titles.join(', ');
         });
         // 6.3.1: an update from 6.3.0 shows the slides of 6.3.1 too: axis name places (a live chart) and charts as columns (now a setting, off by default).
-        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the slides after it, titled What\'s new in 6.3: the ones of 6.3.4 and 6.3.3, then axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
+        await check('what\'s new: an update from 6.3.0 (its popup seen) shows only the slides after it, titled What\'s new in 6.3: the ones of 6.3.6, 6.3.4 and 6.3.3, then axis name places drawn live with the x name under the numbers, then charts as columns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.3.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update from 6.3.0' });
             const news = WHATS_NEW.slidesFor('6.3.0');
             let state = await whatsNewState();
-            assert(news.map((x) => x.id).join(',') === 'complex,formulaMarks,axisNames,columns' && state.slides === 4 && state.counter === '1 / 4', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
+            assert(news.map((x) => x.id).join(',') === 'sectionText,complex,formulaMarks,axisNames,columns' && state.slides === 5 && state.counter === '1 / 5', `${news.map((x) => x.id)}: ${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.slideTitle === news[0].title, `slide 1 is "${state.slideTitle}"`);
-            state = await whatsNewSlide(2);
-            assert(state.slideTitle === news[2].title && state.chart && state.tryIt, `slide 3: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
+            state = await whatsNewSlide(3);
+            assert(state.slideTitle === news[3].title && state.chart && state.tryIt, `slide 4: ${JSON.stringify({ title: state.slideTitle, chart: state.chart, tryIt: state.tryIt })}`);
             // The x name of the live chart stands under the plot, the y name is turned.
             const placed = await obs.call(() => {
                 const slide = Array.from(document.querySelectorAll('.modal.etz-whatsnew .etz-whatsnew-slide')).find((x) => !x.classList.contains('tikz-hidden'));
@@ -2979,8 +3102,8 @@ if (started) {
                 return x && y ? { xBelow: (x.top - s.top) / s.height, xMiddle: ((x.left + x.right) / 2 - s.left) / s.width, yTurned: y.height > y.width } : null;
             });
             assert(placed && placed.xBelow > 0.8 && placed.xMiddle > 0.35 && placed.xMiddle < 0.65 && placed.yTurned, `the axis names of the slide: ${JSON.stringify(placed)}`);
-            state = await whatsNewSlide(3);
-            assert(state.slideTitle === news[3].title, `slide 4 is "${state.slideTitle}"`);
+            state = await whatsNewSlide(4);
+            assert(state.slideTitle === news[4].title, `slide 5 is "${state.slideTitle}"`);
             await obs.waitFor(async () => ((await whatsNewState()).picture || { width: 0 }).width > 0, { timeout: 3000, message: 'the picture of the columns slide to load' });
             await obs.waitFor(() => (readData() || {}).whatsNewSeen === version, { timeout: 3000, message: 'data.json to record the popup' });
             await clickWhatsNewButton('Close');
@@ -2988,13 +3111,13 @@ if (started) {
             assert((await whatsNewState()).count === 0, 'the popup opened a second time');
             return `${news.map((x) => x.title).join(', ')}; x name at ${Math.round(placed.xBelow * 100)} % of the height`;
         });
-        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the eight slides of 6.3 and its patches, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
+        await check('what\'s new: an update from 6.2.5 (the popup of 6.0 seen) shows only the nine slides of 6.3 and its patches, newest first, titled What\'s new in 6.3, without the film; each picture loads, the axis names chart draws and the surface turns', async () => {
             fs.writeFileSync(dataFile(), JSON.stringify({ userTemplates: [template], dragTipSeen: true, showWhatsNew: true, whatsNewSeen: '6.0.0' }, null, 2));
             await reloadPlugin();
             await obs.waitFor(async () => (await whatsNewState()).count > 0, { timeout: 5000, message: 'the popup to open after the update' });
             const news = WHATS_NEW.slidesFor('6.0.0');
             let state = await whatsNewState();
-            assert(news.length === 8 && state.slides === 8 && state.current === 0 && state.counter === '1 / 8', `${state.slides} slides, "${state.counter}"`);
+            assert(news.length === 9 && state.slides === 9 && state.current === 0 && state.counter === '1 / 9', `${state.slides} slides, "${state.counter}"`);
             assert(state.title === "What's new in 6.3", `the title is "${state.title}"`);
             assert(state.film === '', `the header has the film: "${state.film}"`);
             assert(state.blankIcons === 0, `${state.blankIcons} icons are blank`);

@@ -120,7 +120,7 @@ export const plugin = {
     'plugin.settings.inNotes.heading': 'Charts in notes',
     'plugin.settings.chartColumns.name': 'Charts as columns',
     'plugin.settings.chartColumns.desc':
-        'Off by default. On: a chart aligned left or right that leaves room beside it gets the text after it as a column: as tall as the chart and its rows, or down to the end line you drag. A rule (---) or the next chart ends it too. Off: every chart stands alone and aligned charts only align; no column lines, no + to add a column or a row, and %% column end %% lines do nothing. Rows under a chart still show.',
+        'Off by default. On: a chart aligned left or right that leaves room beside it gets text of its section as a column: whole paragraphs after it, and the ones above it when there is too little after it, as tall as the chart and its rows, or between the start and the end you drag. Off: every chart stands alone and aligned charts only align; no column lines, no + to add a column or a row, and %% column start %% and %% column end %% lines do nothing. Rows under a chart still show.',
     'plugin.settings.liveChart.name': 'Chart under the block while you edit',
     'plugin.settings.liveChart.desc':
         'On by default. In Live Preview, a block you are editing shows its chart right under its lines, and the chart changes as you type. Off: the chart shows once the cursor leaves the block.',
@@ -230,6 +230,7 @@ export const plugin = {
     /** The readout while a chart is resized: "9.8 × 7 cm · 56 % · text beside". */
     'plugin.chart.resize.readout': '{size} cm · {percent} % · {place}',
     'plugin.chart.resize.beside': 'text beside',
+    'plugin.chart.resize.level': 'as tall as the text',
     'plugin.chart.resize.alone': 'stands alone',
     'plugin.chart.resize.tooWide': 'too wide: stands alone',
     'plugin.columns.ends': 'Column ends',
@@ -238,6 +239,7 @@ export const plugin = {
     'plugin.columns.auto': 'Ends by itself',
     /** The grip at the bottom of a column that ends by itself. */
     'plugin.columns.grip': 'Drag to end the column at another paragraph',
+    'plugin.columns.startGrip': 'Drag to start the column at another paragraph. Double-click: it starts by itself.',
     'plugin.columns.close': 'End this column',
     'plugin.columns.addLeft': 'Add column to the left',
     'plugin.columns.addRight': 'Add column to the right',

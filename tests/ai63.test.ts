@@ -212,6 +212,23 @@ test('ai63: columnEndAfter writes, moves and keeps one end line; columnEnd "auto
     assert.match(textOf(r), /the column ends by itself\.$/);
 });
 
+test('ai63: the start line a person dragged: list_charts names it, columnEndAfter keeps it, columnEnd "auto" removes both lines', async () => {
+    const host = new FakeHost();
+    const chart = '```easy-tikz\nshow x from 0 to 5 and y from 0 to 5\nset displayAlign = "right"\nset displayWidth = 300\nplot f(x) = x\n```';
+    const plain = ['## Part', '', 'Above one.', '', 'Above two.', '', chart, '', 'Below one.', '', 'Below two.', '', '## Next', '', 'Other text.', ''].join('\n');
+    host.notes.set('S.md', plain.replace('Above two.', '%% column start %%\n\nAbove two.'));
+    assert.match(textOf(await callTool('list_charts', { note: 'S' }, host)), /%% column start %% at line 5/);
+    let r = await callTool('update_chart', { note: 'S', index: 1, layout: { columnEndAfter: 'Below one.' } }, host);
+    assert.ok(!r.isError, textOf(r));
+    assert.match(host.notes.get('S.md') || '', /Above one\.\n\n%% column start %%\n\nAbove two\.[^]*Below one\.\n\n%% column end %%\n\nBelow two\./);
+    assert.match(textOf(r), /%% column start %% at line 5.*%% column end %% at line 18/);
+    // auto: the note as it was, and the chart is found again where its block is now.
+    r = await callTool('update_chart', { note: 'S', index: 1, layout: { columnEnd: 'auto' } }, host);
+    assert.ok(!r.isError, textOf(r));
+    assert.equal(host.notes.get('S.md'), plain);
+    assert.match(textOf(r), /the column ends by itself\.$/);
+});
+
 test('ai63: layout mistakes are refused with what to give instead, and nothing is written', async () => {
     const host = new FakeHost();
     const before = '# N\n\n```easy-tikz\nshow x from 0 to 5 and y from 0 to 5\nplot f(x) = x\n```\n\nText.\n\n```js\nInside code.\n```\n';

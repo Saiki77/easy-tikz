@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.6] - 2026-12-12
+
+Smarter chart columns (setting **Charts as columns**).
+
+### Added
+
+- **The start of a column.** A grip at the top of the dividing line drags where the column starts, up to the paragraphs above the chart or down; letting go writes the line `%% column start %%` (an Obsidian comment), a double-click on the grip removes it. The arrow keys move it too.
+- **A chart as tall as its text.** The bottom edge of a chart in a column snaps to the end of a paragraph beside it while you resize it; the readout says so.
+- The AI tools name the start line in `list_charts` and in the `Layout:` line; `"columnEnd": "auto"` removes both lines.
+
+### Changed
+
+- **Which text is beside a chart.** A column took every block after the chart that started beside it, also the next heading and its text, and never the text above. Now it stays in the chart's section (a heading, a `---` rule or another chart bounds it), takes the text after the chart first and the paragraphs above when there is too little after it, and keeps blocks whole: a block joins when it fits beside the chart or has at least three lines beside it, a long paragraph or list goes on under the chart at the note's full width, and a paragraph that ends with a colon stays with the block after it. A chart with nothing above it and a heading right under it opens that section. Notes written before use the new rule; a column with a `%% column end %%` line keeps its end.
+- **The chart keeps its place while you type** beside it in Live Preview, and an empty line you open under the text stays beside the chart.
+
 ## [6.3.5] - 2026-12-11
 
 ### Fixed

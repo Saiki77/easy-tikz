@@ -123,7 +123,7 @@ export const plugin: Messages<typeof en> = {
     'plugin.settings.inNotes.heading': 'ノートのグラフ',
     'plugin.settings.chartColumns.name': 'グラフの段組み',
     'plugin.settings.chartColumns.desc':
-        '既定ではオフです。オンにすると、左か右に揃えて横に余白のあるグラフは、その後の本文を横に段として並べます。段はグラフとその下の行の高さまで、またはドラッグした終わりの線まで続きます。区切り線（---）や次のグラフでも終わります。オフにすると、どのグラフも単独で表示され、揃えたグラフは揃えるだけになります。段の線、段や行を追加する + は表示されず、%% column end %% の行は何もしません。グラフの下の行はそのまま表示されます。',
+        '既定ではオフです。オンにすると、左か右に揃えて横に余白のあるグラフは、同じ節の本文を横に段として並べます。グラフの後の段落をそのまま並べ、足りないときは前の段落も使います。段の高さはグラフとその下の行まで、またはドラッグした始まりから終わりまでです。オフにすると、どのグラフも単独で表示され、揃えたグラフは揃えるだけになります。段の線、段や行を追加する + は表示されず、%% column start %% と %% column end %% の行は何もしません。グラフの下の行はそのまま表示されます。',
     'plugin.settings.liveChart.name': '編集中はブロックの下にグラフを表示',
     'plugin.settings.liveChart.desc':
         'デフォルトではオンです。ライブプレビューで編集中のブロックのすぐ下にグラフを表示し、入力に合わせてグラフが変わります。オフにすると、カーソルがブロックから離れたときにグラフを表示します。',
@@ -227,12 +227,14 @@ export const plugin: Messages<typeof en> = {
     'plugin.chart.resize.half': 'ノートの半分',
     'plugin.chart.resize.readout': '{size} cm · {percent} % · {place}',
     'plugin.chart.resize.beside': '横に本文',
+    'plugin.chart.resize.level': '本文と同じ高さ',
     'plugin.chart.resize.alone': '単独',
     'plugin.chart.resize.tooWide': '幅が広すぎて単独',
     'plugin.columns.ends': '段の終わり',
     'plugin.columns.endsHint': '上下にドラッグして段の終わりを選びます。矢印キー: 1 ブロック。ダブルクリック: 自動で終わる。',
     'plugin.columns.auto': '自動で終わる',
     'plugin.columns.grip': 'ドラッグして段を別の段落で終える',
+    'plugin.columns.startGrip': 'ドラッグして段を別の段落で始める。ダブルクリック: 自動で始まる。',
     'plugin.columns.close': 'この段を終える',
     'plugin.columns.addLeft': '左に段を追加',
     'plugin.columns.addRight': '右に段を追加',

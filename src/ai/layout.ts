@@ -3,7 +3,7 @@
  * add_chart and update_chart. Alignment, width and rows are fields of the
  * block (displayAlign, displayWidth, textBelow), written through the
  * printer as the plugin writes them; the column end is the line
- * `%% column end %%` after a paragraph (src/columns/text.ts places it).
+ * `%% column end %%` after a paragraph (src/columns/plan.ts places it).
  *
  * An AI app cannot measure the note, so widths are judged against a note
  * NOTE_PX wide: Obsidian's readable line length. Pure: no Obsidian, so
@@ -67,7 +67,7 @@ export function readLayout(value: unknown): Layout | null {
         out.columnEndAfter = want;
     }
     if (given.columnEnd !== undefined) {
-        if (given.columnEnd !== 'auto') throw new LayoutError(`"layout.columnEnd" takes only "auto" (the %% column end %% line goes and the column ends by itself); got ${JSON.stringify(given.columnEnd)}. To end it after a paragraph, give "columnEndAfter".`);
+        if (given.columnEnd !== 'auto') throw new LayoutError(`"layout.columnEnd" takes only "auto" (the lines of the column go and it chooses its text by itself); got ${JSON.stringify(given.columnEnd)}. To end it after a paragraph, give "columnEndAfter".`);
         out.columnEnd = 'auto';
     }
     return out;
@@ -222,12 +222,13 @@ export function columnNotes(data: Data): string[] {
 }
 
 /**
- * Where a chart is in its note, for the summary: its block's prefix (a callout's `> `, an indent), its column end line
- * (1-based, 0: none), and whether the user switched the setting Charts as columns off (no chart is a column then).
+ * Where a chart is in its note, for the summary: its block's prefix (a callout's `> `, an indent), the lines of its
+ * column's end and start (1-based, 0: none), and whether the user switched the setting Charts as columns off (no chart is a column then).
  */
 export interface InNote {
     prefix: string;
     endLine: number;
+    startLine?: number;
     off?: boolean;
 }
 
@@ -240,6 +241,7 @@ export function layoutSummary(data: Data, where?: InNote): string {
     if (where?.off) {
         // The setting decides before the note's width does: the chart aligns, the text follows below it.
         parts.push(p.align === 'center' || nested ? 'stands alone' : 'stands alone: the setting Charts as columns is off, so an aligned chart only aligns');
+        if (where.startLine) parts.push(`%% column start %% at line ${where.startLine} (does nothing while Charts as columns is off)`);
         if (where.endLine > 0) parts.push(`%% column end %% at line ${where.endLine} (does nothing while Charts as columns is off)`);
         return parts.join(', ');
     }
@@ -247,6 +249,7 @@ export function layoutSummary(data: Data, where?: InNote): string {
     else if (p.align === 'center') parts.push('stands alone');
     else if (p.column) parts.push(`a column: ${p.room} px of text beside it in a ${NOTE_PX} px note`);
     else parts.push(`stands alone: ${p.room} px beside it in a ${NOTE_PX} px note, text needs ${MIN_TEXT_BESIDE} (width at most ${MAX_COLUMN_PX} px makes it a column)`);
+    if (where?.startLine) parts.push(`%% column start %% at line ${where.startLine}`);
     if (where && where.endLine > 0) parts.push(`%% column end %% at line ${where.endLine}`);
     else if (where && !nested && p.align !== 'center' && p.column) parts.push('the column ends by itself');
     return parts.join(', ');

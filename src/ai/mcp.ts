@@ -20,7 +20,8 @@ import { Data, Report, blocksOf, check, examples, fenced, minimize, parseJson, t
 import { LINE_BREAK, TextProblem, isChartText, parseChartText } from '../text/parse';
 import { printChartText, writeChartText } from '../text/print';
 import { inEnglish, t } from '../i18n';
-import { blocksFrom, columnText, placeColumnEnd } from '../columns/text'; // 6.3
+import { boundLines, keptBounds, placeBounds, sectionAround } from '../columns/plan'; // 6.3
+import { blocksFrom } from '../columns/text'; // 6.3
 import { HALF_PX, Layout, LayoutError, MAX_WIDTH, MIN_WIDTH, NOTE_PX, keptLayout, layoutPatch, layoutSummary, readLayout, withPatch } from './layout'; // 6.3
 
 export const SERVER_NAME = 'easy-tikz';
@@ -112,7 +113,7 @@ const NOTE_SCHEMA = {
 /** 6.3: how the chart sits in the note, written into its block (and the column end line) for the AI app. */
 const LAYOUT_SCHEMA = {
     type: 'object',
-    description: `Optional (6.3): how the chart sits in the note, written for you (get_guide "Layout"). A chart aligned left or right that leaves 240 px of a ${NOTE_PX} px note beside it is a column: the note's text after its block sits beside it.`,
+    description: `Optional (6.3): how the chart sits in the note, written for you (get_guide "Layout"). A chart aligned left or right that leaves 240 px of a ${NOTE_PX} px note beside it is a column: text of its section sits beside it, the text after its block first, and the text above it where there is too little after it.`,
     properties: {
         align: { type: 'string', enum: ['left', 'center', 'right'], description: '"left" or "right": the chart at that side, the text after it beside it when there is room; "center": it stands alone.' },
         width: {
@@ -124,7 +125,7 @@ const LAYOUT_SCHEMA = {
         },
         rows: { type: 'array', items: { type: 'string' }, description: 'Rows of Markdown under the chart, in its column and at its width, such as ["The range is $R = 10.2$ m."]. They replace the rows it has; [] removes them. No code blocks.' },
         columnEndAfter: { type: 'string', description: 'A whole line of the note after the chart, or a heading\'s text: the column ends after the paragraph that holds it (writes or moves the %% column end %% line). An error when none matches.' },
-        columnEnd: { type: 'string', enum: ['auto'], description: '"auto": the %% column end %% line goes, and the column ends by itself (as tall as the chart and its rows).' },
+        columnEnd: { type: 'string', enum: ['auto'], description: '"auto": the lines %% column start %% and %% column end %% of this chart go, and the column chooses its text by itself (whole paragraphs of the chart\'s section, as tall as the chart and its rows).' },
     },
     additionalProperties: false,
 };
@@ -311,18 +312,18 @@ function columnsOff(host: ChartHost): boolean {
 }
 
 /**
- * 6.3: the note's lines with the column end of the chart block whose
- * closing fence is line `close` (0-based) placed as the layout says: after
+ * 6.3: the note's lines with the column end of the chart block on lines
+ * `open` to `close` (0-based, its fences) placed as the layout says: after
  * the block of the note (a paragraph, a list, a heading) that holds the
  * line `columnEndAfter` names, or none (`columnEnd: "auto"`), with the
- * plugin's own placeColumnEnd. Only lines of the text a column can hold
+ * plugin's own placeBounds ("auto" takes the start line out too). Only lines of the text a column can hold
  * match: after the chart, up to the next rule or chart block, outside code.
  * null when the layout says nothing about the column end.
  */
-function placeEnd(lines: string[], close: number, prefix: string, layout: Layout | null, tags: ReadonlySet<string>): string[] | null {
+function placeEnd(lines: string[], open: number, close: number, prefix: string, layout: Layout | null, tags: ReadonlySet<string>): string[] | null {
     if (!layout || (layout.columnEndAfter === undefined && layout.columnEnd === undefined)) return null;
     if (prefix !== '') throw new ToolError('The chart is in a callout, a quote or a list: such a chart is never a column, so it has no column end. Leave "columnEndAfter" and "columnEnd" out.');
-    if (layout.columnEnd === 'auto') return placeColumnEnd(lines, close, null, tags);
+    if (layout.columnEnd === 'auto') return placeBounds(lines, open, close, { start: null, end: null }, tags);
     const want = layout.columnEndAfter ?? '';
     const shielded = shieldedLines(lines);
     const heading = (l: string) => /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(l.trim())?.[1] ?? null;
@@ -334,12 +335,17 @@ function placeEnd(lines: string[], close: number, prefix: string, layout: Layout
     }
     const hit = candidates.find((c) => lines[c.line].trim() === want) ?? candidates.find((c) => heading(lines[c.line])?.toLowerCase() === want.replace(/^#+\s*/, '').toLowerCase());
     if (!hit) throw new ToolError(`"layout.columnEndAfter": no heading and no whole line of the text after the chart is ${JSON.stringify(want)}. A column holds the text after its chart up to the next --- line or chart block; code blocks never match. list_charts shows where the charts are.`);
-    return placeColumnEnd(lines, close, hit.end, tags);
+    // A start line the user put stays, unless its column ended above the chart.
+    const section = sectionAround(lines, open, close, tags);
+    return placeBounds(lines, open, close, { start: section.skip ? null : keptBounds(section, open, close).start, end: hit.end - close }, tags);
 }
 
-/** 6.3: the column end line of the chart block whose closing fence is line `close` (0-based), 1-based; 0 when there is none. */
-function endLineOf(lines: readonly string[], close: number, tags: ReadonlySet<string>): number {
-    return columnText(lines, close, tags).endLine + 1;
+/** 6.3: the lines of the column's start and end of the `n`-th chart block of the note, 1-based; 0 when there is none. */
+function linesOfColumn(lines: readonly string[], n: number, tags: ReadonlySet<string>): { startLine: number; endLine: number } {
+    const block = blocksOf(lines.join('\n'))[n];
+    if (!block?.end || block.prefix) return { startLine: 0, endLine: 0 };
+    const b = boundLines(lines, block.line - 1, block.end - 1, tags);
+    return { startLine: (b.start ?? -1) + 1, endLine: (b.end ?? -1) + 1 };
 }
 
 /** Files AI agents read as instructions: a chart never goes there, whatever the note argument says. */
@@ -502,10 +508,12 @@ const TOOLS: ToolDef[] = [
                     if (!layout) return done.text;
                     // 6.3: the column end, counted from the new block's closing fence.
                     let lines = done.text.split('\n');
-                    const b = blocksOf(done.text).find((x) => x.line === done.line);
+                    const blocks = blocksOf(done.text);
+                    const n = blocks.findIndex((x) => x.line === done.line);
+                    const b = blocks[n];
                     if (!b || !b.end) throw new ToolError('The new block was not found in the note; nothing was written.');
-                    lines = placeEnd(lines, b.end - 1, b.prefix, layout, tags) ?? lines;
-                    laid = `\nLayout: ${layoutSummary(chart.data, { off: columnsOff(host), prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(lines, b.end - 1, tags) })}.`;
+                    lines = placeEnd(lines, b.line - 1, b.end - 1, b.prefix, layout, tags) ?? lines;
+                    laid = `\nLayout: ${layoutSummary(chart.data, { off: columnsOff(host), prefix: b.prefix, ...linesOfColumn(lines, n, tags) })}.`;
                     return lines.join('\n');
                 })
             );
@@ -544,8 +552,8 @@ const TOOLS: ToolDef[] = [
                         state = parsed.ok ? (check(parsed.data).errors.length ? 'JSON, has problems' : 'JSON, ok') : `not valid JSON: ${parsed.message}`;
                         if (parsed.ok) data = parsed.data;
                     }
-                    // 6.3: how it sits in the note, with the line of its column end.
-                    const laid = data ? `, layout: ${layoutSummary(data, { off: columnsOff(host), prefix: b.prefix, endLine: b.end && !b.prefix ? endLineOf(lines, b.end - 1, tags) : 0 })}` : '';
+                    // 6.3: how it sits in the note, with the lines of its column.
+                    const laid = data ? `, layout: ${layoutSummary(data, { off: columnsOff(host), prefix: b.prefix, ...linesOfColumn(lines, i, tags) })}` : '';
                     out.push('', `Chart ${i + 1} (line ${b.line}, ${state})${laid}:`, b.text.trim());
                 })
             );
@@ -617,8 +625,10 @@ const TOOLS: ToolDef[] = [
                     if (!layout) return lines.join('\n');
                     // 6.3: the column end, counted from the block's closing fence.
                     const close = b.line + body.length;
-                    const placed = placeEnd(lines, close, b.prefix, layout, tags) ?? lines;
-                    laid = `\nLayout: ${layoutSummary(chart, { off: columnsOff(host), prefix: b.prefix, endLine: b.prefix ? 0 : endLineOf(placed, close, tags) })}.`;
+                    const placed = placeEnd(lines, b.line - 1, close, b.prefix, layout, tags) ?? lines;
+                    // Lines above the block may have gone: the same block, wherever it is now.
+                    const n = blocksOf(lines.join('\n')).findIndex((x) => x.line === b.line);
+                    laid = `\nLayout: ${layoutSummary(chart, { off: columnsOff(host), prefix: b.prefix, ...linesOfColumn(placed, n, tags) })}.`;
                     return placed.join('\n');
                 })
             );

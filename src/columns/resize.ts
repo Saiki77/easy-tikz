@@ -10,7 +10,7 @@
  */
 import { t } from '../i18n';
 import { uniqueId } from '../ui/kit';
-import { HANDLES, Handle, SizeNow, SizeStart, Side, handleShown, isCorner, keyStep, readoutParts, resized } from './size';
+import { HANDLES, Handle, SizeNow, SizeStart, Side, handleShown, isCorner, keyStep, readoutParts, resized, resizedLevel } from './size';
 
 export type Placement = 'beside' | 'alone' | 'tooWide';
 
@@ -28,6 +28,8 @@ export interface ResizeHost {
     cancel(start: SizeStart): void;
     /** Double-click: the chart's natural width. */
     natural(): void;
+    /** The heights of the picture at which its bottom is level with the end of a block of the text beside it. */
+    ends(): number[];
     /** How the chart sits in the note at shown width `w`. */
     placement(w: number, avail: number): Placement;
 }
@@ -41,7 +43,7 @@ export class ResizeHandles {
     private readonly handles = new Map<Handle, HTMLElement>();
     private readonly readout: HTMLElement;
     private readonly guide: HTMLElement;
-    private drag: { h: Handle; id: number; x: number; y: number; start: SizeStart; now: SizeNow | null; raf: number | null; el: HTMLElement } | null = null;
+    private drag: { h: Handle; id: number; x: number; y: number; start: SizeStart; ends: number[]; now: SizeNow | null; raf: number | null; el: HTMLElement } | null = null;
     private keys: { h: Handle; start: SizeStart; dx: number; dy: number; now: SizeNow | null; timer: number | null } | null = null;
 
     constructor(private readonly host: ResizeHost) {
@@ -114,7 +116,7 @@ export class ResizeHandles {
         e.preventDefault();
         this.writeKeys();
         el.setPointerCapture(e.pointerId);
-        this.drag = { h, id: e.pointerId, x: e.clientX, y: e.clientY, start, now: null, raf: null, el };
+        this.drag = { h, id: e.pointerId, x: e.clientX, y: e.clientY, start, ends: this.host.ends(), now: null, raf: null, el };
         this.host.stage.addClass('etz-resizing');
         this.show(start, resized(start, h, 0, 0));
         el.ownerDocument.addEventListener('keydown', this.escape, true);
@@ -124,7 +126,7 @@ export class ResizeHandles {
         const d = this.drag;
         if (!d || d.id !== e.pointerId) return;
         e.stopPropagation();
-        d.now = resized(d.start, d.h, e.clientX - d.x, e.clientY - d.y);
+        d.now = resizedLevel(d.start, d.h, e.clientX - d.x, e.clientY - d.y, d.ends);
         // One frame per animation frame, whatever the pointer sends.
         if (d.raf === null) {
             d.raf = window.requestAnimationFrame(() => {
@@ -214,7 +216,7 @@ export class ResizeHandles {
     private show(start: SizeStart, now: SizeNow) {
         const { cm, percent } = readoutParts(now, start.avail);
         const place = this.host.placement(now.shownW, start.avail);
-        this.readout.setText(t('plugin.chart.resize.readout', { size: cm, percent, place: t(`plugin.chart.resize.${place}`) }));
+        this.readout.setText(t('plugin.chart.resize.readout', { size: cm, percent, place: t(now.level ? 'plugin.chart.resize.level' : `plugin.chart.resize.${place}`) }));
         this.guide.toggleClass('is-on', now.snapped);
         const h = this.drag?.h ?? this.keys?.h ?? 'e';
         this.guide.toggleClass('is-left', h.includes('w'));

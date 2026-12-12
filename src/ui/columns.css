@@ -305,14 +305,15 @@ button.etz-col-plus-right::before {
     position: relative;
     height: 0;
     min-height: 0;
-    margin: 0;
+    margin: var(--etz-col-gap, 0px) 0 0;
     padding: 0;
     overflow: visible;
 }
 
+/* The column's top is where its first block starts: above the chart's block when text above it is in the column. */
 .etz-col-host > .etz-inline {
     position: absolute;
-    top: 0;
+    top: var(--etz-col-top, 0px);
     z-index: 2;
     margin: 0;
 }
@@ -347,6 +348,27 @@ button.etz-col-plus-right::before {
 
 .markdown-preview-section > div.etz-col-text.etz-col-last {
     padding-bottom: var(--etz-col-pad, 0px);
+}
+
+/* A long paragraph or list that goes on under the chart: no border, a float the size of the chart's rest in it. The
+   float stays inside its own section (Reading view) or line (Live Preview), so every height stays the one in the flow. */
+.markdown-preview-view .markdown-preview-section > div.etz-col-flow::before,
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-line-flow::before {
+    content: '';
+    display: block;
+    width: var(--etz-col-side, 0px);
+    height: var(--etz-col-float, 0px);
+    pointer-events: none;
+}
+
+.markdown-preview-view .markdown-preview-section > div.etz-col-flow.etz-col-flow-right::before,
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-line-flow-right::before {
+    float: inline-end;
+}
+
+.markdown-preview-view .markdown-preview-section > div.etz-col-flow.etz-col-flow-left::before,
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-line-flow-left::before {
+    float: inline-start;
 }
 
 /* Live Preview: the lines beside the chart get the border through line decorations, the block widgets in the
@@ -386,6 +408,14 @@ button.etz-col-plus-right::before {
     height: var(--etz-col-spacer, 0px);
 }
 
+/* The second of two empty lines around a chart's block: the one above it is enough. */
+.markdown-source-view.mod-cm6 .cm-contentContainer > .cm-content > .cm-line.etz-col-gap-line {
+    height: 0;
+    min-height: 0;
+    padding-block: 0;
+    overflow: hidden;
+}
+
 .markdown-source-view.mod-cm6 .cm-content > .cm-line.etz-col-end-line {
     color: var(--text-faint);
     font-size: var(--font-ui-smaller);
@@ -395,7 +425,7 @@ button.etz-col-plus-right::before {
 .etz-col-layer {
     position: absolute;
     left: 0;
-    top: 0;
+    top: var(--etz-col-top, 0px);
     width: 100%;
     height: var(--etz-col-bottom, 0px);
     z-index: 4;
@@ -469,7 +499,8 @@ button.etz-col-handle .etz-col-grip {
    ends by itself has the grip at the bottom of the dividing line instead. */
 .etz-col-layer:not(.shows-end) > .etz-col-end,
 .etz-col-layer:not(.shows-handle) > button.etz-col-handle,
-.etz-col-layer:not(.shows-grip) > button.etz-col-end-grip {
+.etz-col-layer:not(.shows-grip) > button.etz-col-end-grip:not(.etz-col-start-grip),
+.etz-col-layer:not(.shows-start) > button.etz-col-start-grip {
     display: none;
 }
 
@@ -478,7 +509,7 @@ button.etz-col-handle .etz-col-grip {
     border-top-style: dotted;
 }
 
-/* The grip: seen only while the pointer is on its spot (or it has the keyboard, or it is dragged). */
+/* The grips at both ends of the dividing line, with the rest of the boundary; clear on the pointer's spot. */
 button.etz-col-end-grip {
     position: absolute;
     top: var(--etz-col-grip, 0px);
@@ -498,7 +529,7 @@ button.etz-col-end-grip {
     cursor: ns-resize;
     touch-action: none;
     pointer-events: auto;
-    opacity: 0;
+    opacity: 0.6;
     transition: opacity 0.12s ease;
 }
 
@@ -520,8 +551,23 @@ button.etz-col-end-grip svg {
 
 button.etz-col-end-grip:hover,
 button.etz-col-end-grip:focus-visible,
-.etz-col-layer.is-dragging > button.etz-col-end-grip {
+button.etz-col-end-grip.is-dragged,
+.etz-col-layer.is-start-set > button.etz-col-start-grip {
     opacity: 1;
+}
+
+/* The start: the same grip at the top of the dividing line, filled where the person put the start. */
+button.etz-col-end-grip.etz-col-start-grip {
+    top: 12px;
+}
+
+.etz-col-layer.is-start-set > button.etz-col-start-grip {
+    color: var(--text-on-accent);
+}
+
+.etz-col-layer.is-start-set > button.etz-col-start-grip::before {
+    border-color: var(--interactive-accent);
+    background-color: var(--interactive-accent);
 }
 
 button.etz-col-end-grip:focus-visible::before {

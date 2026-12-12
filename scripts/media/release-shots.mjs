@@ -17,6 +17,7 @@
 //
 // Scenes of 6.3 (each a raw capture in <out>/raw, the pictures in <out>):
 //   columns    a note with a chart aligned right, text beside it and two rows under it
+//   section    (6.3.6) a long paragraph beside a chart that goes on under it, with the column's grips
 //   resize     the same chart while its left edge is dragged: handles, the readout and the half-note guide
 //   noteDrag   a sine in a note dragged up and right: the ghost, the hint and the reset icon
 //   labels     the editor: the title dragged into place (its ring, the chart's own spot as a faint box)
@@ -92,6 +93,29 @@ const NOTES = {
         '---',
         '',
         'With air resistance the path is no longer symmetric: the ball comes down more steeply than it went up.',
+        '',
+    ].join('\n'),
+    'Word embeddings.md': [
+        'An embedding turns every word into a list of numbers, a point in a space. Words with similar neighbours get similar points, so the space knows something about their meaning: king and queen are close, and so are man and woman. Steps between points carry meaning too. The step from man to woman is about the step from king to queen, so king minus man plus woman ends near queen. Nobody tells the model any of this. It reads a large amount of text, guesses the words it cannot see, and moves the points a little after each guess. The two axes of the picture have no names: only the distances and the steps between the points count.',
+        '',
+        '```easy-tikz',
+        'show x from 0 to 5.5 and y from 0 to 4.6',
+        'size 8 x 6.2',
+        'draw an arrow from (1, 1) to (1, 3) in blue',
+        'draw an arrow from (4, 1.5) to (4, 3.5) in blue',
+        'mark (1, 1), (1, 3), (4, 1.5) in orange',
+        'mark (4, 3.5) in red',
+        'write "man" at (1.45, 0.75)',
+        'write "woman" at (1.05, 3.4)',
+        'write "king" at (4.5, 1.3)',
+        'write "queen" at (4.1, 3.9)',
+        'set displayAlign = "right"',
+        'set displayWidth = 350',
+        '```',
+        '',
+        '## How it learns',
+        '',
+        'One layer reads the words around a gap and guesses the missing one. The weights it learns on the way are the lists of numbers.',
         '',
     ].join('\n'),
     'Shifting a sine.md': [
@@ -235,6 +259,16 @@ const SCENES = {
         await shot('columns', await noteFrame(482));
         // The README: down to the paragraph after the rule, full width again.
         await shot('columns-tall', await noteFrame(640));
+    },
+
+    async section() {
+        await obs.openNote('Word embeddings', { mode: 'reading' });
+        await sleep(600);
+        const text = await rectOf('.workspace-leaf.mod-active .etz-col-flow, .workspace-leaf.mod-active .etz-col-text');
+        // On the text: the boundary shows, with its two grips.
+        await obs.mouse.move({ x: text.x + 200, y: text.y + 120 }, { steps: 4 });
+        await sleep(400);
+        await shot('section', await noteFrame());
     },
 
     async resize() {
@@ -466,6 +500,8 @@ async function session(names, { show = false, opaque = false } = {}) {
         show,
         opaque,
         notes: NOTES,
+        // Charts as columns is off by default since 6.3.1.
+        pluginData: { chartColumns: true, columnsChosen: true },
         appConfig: { propertiesInDocument: 'hidden' },
     });
     try {
@@ -526,13 +562,13 @@ try {
     // The surface: the white around the box trimmed, an even margin.
     if (has('extrema')) magick(raw('extrema'), '-fuzz', '1%', '-trim', '+repage', '-bordercolor', 'white', '-border', '48', raw('extrema-trimmed'));
     // README: WebP, quality 88, at most 1800 px wide.
-    for (const [from, to] of [['columns-tall', 'columns'], ['resize', 'resize'], ['note-drag', 'note-drag'], ['labels-editor', 'labels'], ['extrema-trimmed', 'extrema']]) {
+    for (const [from, to] of [['columns-tall', 'columns'], ['section', 'columns-section'], ['resize', 'resize'], ['note-drag', 'note-drag'], ['labels-editor', 'labels'], ['extrema-trimmed', 'extrema']]) {
         if (!has(from)) continue;
         magick(raw(from), '-resize', '1800x>', '-quality', '88', path.join(README, `${to}.webp`));
         say(`readme/${to}.webp: ${Math.round(fs.statSync(path.join(README, `${to}.webp`)).size / 1024)} KB`);
     }
     // The popup: 2560 x 1440 WebPs for src/ui/assets.
-    for (const [from, to] of [['columns', 'whatsnew-columns'], ['resize', 'whatsnew-resize'], ['note-drag', 'whatsnew-note-drag'], ['labels-editor', 'whatsnew-labels']]) {
+    for (const [from, to] of [['columns', 'whatsnew-columns'], ['section', 'whatsnew-section-text'], ['resize', 'whatsnew-resize'], ['note-drag', 'whatsnew-note-drag'], ['labels-editor', 'whatsnew-labels']]) {
         if (!has(from)) continue;
         const q = popupPicture(raw(from), path.join(POPUP, `${to}.webp`));
         say(`popup/${to}.webp: ${Math.round(fs.statSync(path.join(POPUP, `${to}.webp`)).size / 1024)} KB at quality ${q}`);

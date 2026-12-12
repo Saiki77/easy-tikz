@@ -47,6 +47,7 @@ import PICTURE_NOTE_DRAG from './assets/whatsnew-note-drag.webp';
 import PICTURE_LABELS from './assets/whatsnew-labels.webp';
 import PICTURE_FORMULA_MARKS from './assets/whatsnew-formula-marks.webp';
 import PICTURE_COMPLEX from './assets/whatsnew-complex.webp';
+import PICTURE_SECTION_TEXT from './assets/whatsnew-section-text.webp';
 
 /** The pictures of the slides (WhatsNewSlide.picture), by file name. */
 const PICTURES: Readonly<Record<string, string>> = {
@@ -56,6 +57,7 @@ const PICTURES: Readonly<Record<string, string>> = {
     'whatsnew-labels.webp': PICTURE_LABELS,
     'whatsnew-formula-marks.webp': PICTURE_FORMULA_MARKS,
     'whatsnew-complex.webp': PICTURE_COMPLEX,
+    'whatsnew-section-text.webp': PICTURE_SECTION_TEXT,
 };
 
 /** What the buttons of the popup do; the caller decides (a new editor, or the editor the popup was opened from). */

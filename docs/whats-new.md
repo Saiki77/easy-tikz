@@ -2,6 +2,20 @@
 
 [Overview](../README.md) · [Guides](guides/README.md) · [Reference](reference.md) · [Changelog](../CHANGELOG.md)
 
+## 6.3.6: smarter chart columns
+
+<p align="center">
+  <img src="media/readme/columns-section.webp" alt="A note about word embeddings. The chart of the words man, woman, king and queen stands on the right; a long paragraph runs beside it and goes on under it across the page, and the next heading starts below. A dashed line with a grip at each end shows where the column starts and ends." width="100%">
+</p>
+
+With **Charts as columns** on, the text beside a chart now reads the note:
+
+- **It stays in the chart's section.** A heading ends the column. Where the section has too little text after the chart, the paragraphs above it join and the chart moves up beside them.
+- **Paragraphs stay whole.** A paragraph joins when it fits or has at least three lines beside the chart, and a long one goes on under the chart at the note's full width. Text that ends with a colon stays with its list.
+- **You choose both ends.** A grip at the top of the dividing line drags where the column starts (`%% column start %%`), the one at the bottom where it ends. A double-click gives the choice back.
+- **The chart stays in place while you type** beside it, and its bottom edge snaps to the end of a paragraph when you resize it.
+- Notes you have already use the new rule. A column you ended by hand keeps its end. [Charts as columns](reference.md#charts-as-columns-63)
+
 ## 6.3.4: complex numbers in your notes
 
 - **Formulas with i open the complex plane.** Rest the pointer on `$z = re^{i\varphi}$`: the card draws z as an arrow from 0 with sliders for r and φ, and the ring of radius |z|. `$z = 3 + 4i$` and `$z = a + bi$` are arrows too, `$z(t) = e^{it}$` is a curve, and `$r = |1 + e^{i\theta}|$` keeps its polar chart. Before, a formula with i had no card. [Every formula is a chart](reference.md#every-formula-is-a-chart)

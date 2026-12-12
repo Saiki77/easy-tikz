@@ -491,22 +491,35 @@ Hover a chart in a note for handles on its edges and corners. A **corner** scale
 
 ### Charts as columns (6.3)
 
-A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the blocks of the note after it sit beside it (setting **Charts as columns**, off by default since 6.3.1: switch it on under **Charts in notes**). The column is as tall as the chart with its rows: every block that starts beside the chart is in it, and a block in the column stays at the column's width also below the chart. A `---` rule or the next chart block ends it too, and the first block after the column starts below the chart. A centred chart, or one too wide for text beside it, stands alone and always starts below a column above it.
+A chart aligned left or right that leaves at least 240 px of the note beside it is a column: text of the note sits beside it (setting **Charts as columns**, off by default since 6.3.1: switch it on under **Charts in notes**). Which text that is, the column chooses by itself (6.3.6):
 
-Hover the column to see where it starts: a dotted line at its top and a dashed line between the text and the chart. Where it ends depends on the note:
+- **It stays in the chart's section.** A heading, a `---` rule or another chart bounds the column above and below. A chart with nothing above it and a heading right under it opens that section: the heading sits beside it.
+- **The text after the chart's block comes first.** Where the section has too little of it, the text above joins, and the chart moves up beside it. Of two charts with text between them, the first takes the text above it when the second has no other text.
+- **Blocks stay whole.** A paragraph, a list or a table joins when it fits beside the chart, or when at least three of its lines are beside it. A long paragraph or list goes on under the chart at the note's full width.
+- **What belongs together stays together:** a paragraph that ends with a colon and the block after it.
 
-- **By itself** (the usual case): the column ends at the first block that starts below the chart, and no end line or handle shows. To end it at another block, rest the pointer on the bottom end of the dividing line, where a small grip shows (*Drag to end the column at another paragraph*), and drag it up or down: it snaps between blocks, and letting go writes one line after the last block of the column. Let go where the column ends by itself and nothing is written.
-- **Where you put it**: the note has this line after the column's last block,
+The top of the chart is level with the first line of the column, and the first block after the column starts below the chart. While you type in the column, the chart stays where it is until another place is clearly better; an empty line you open under the text stays beside the chart. A centred chart, or one too wide for text beside it, stands alone and always starts below a column above it.
+
+Hover the column to see its bounds: a dotted line at its top, a dashed line between the text and the chart, and a small grip at both ends of the dashed line. Each bound is the column's choice or yours:
+
+- **By itself** (the usual case). To start or end the column at another block, drag the grip at the top (*Drag to start the column at another paragraph*) or at the bottom (*Drag to end the column at another paragraph*): it snaps between blocks, and letting go writes one line into the note. Let go where the column starts or ends by itself and nothing is written.
+- **Where you put it.** The start is this line before the column's first block, above the chart's block (6.3.6),
+
+  ```
+  %% column start %%
+  ```
+
+  and the end is this line after its last block:
 
   ```
   %% column end %%
   ```
 
-  an Obsidian comment, so Reading view does not show it (Live Preview shows it in faint grey). The column shows the end line with its **Column ends** handle. Drag the handle to move the line, up or down to a rule or the next chart. Drag it onto the end the column has by itself (the handle then says **Ends by itself**) and letting go removes the line; a double-click on the handle does the same.
+  Both are Obsidian comments, so Reading view does not show them (Live Preview shows them in faint grey). The grip of a start you put is filled; an end you put shows its line with the **Column ends** handle. Drag them to move the lines. Drag one onto the place the column takes by itself (the handle then says **Ends by itself**) and letting go removes its line; a double-click does the same. An end line may also stand further down, after a heading: the column then goes that far.
 
-The arrow keys on the focused grip or handle move the end one block, written when the keys pause. The **×** at the top of the dividing line ends the column: the chart is centred and the end line goes. A chart that stands alone has a **+** outside each side edge, **Add column to the left** or **to the right**: the chart goes to the other side at half the note's width and the text after it sits beside it. Charts in callouts and quotes stay as they are.
+The arrow keys on a focused grip or handle move its bound one block, written when the keys pause. The **bottom edge** of the chart snaps to the end of a paragraph beside it while you drag it (the readout says *as tall as the text*). The **×** at the top of the dividing line ends the column: the chart is centred and both lines go. A chart that stands alone has a **+** outside each side edge, **Add column to the left** or **to the right**: the chart goes to the other side at half the note's width and the text of its section sits beside it. Charts in callouts and quotes stay as they are.
 
-The setting **Charts as columns** switches all of this on and off. Off: no chart is a column and a chart aligned left or right only aligns, with the text after it below it; no column lines, **×**, grip or **Column ends** handle, no **+** to add a column or a row, and `%% column end %%` lines do nothing (Live Preview shows them as the comments they are). Rows under a chart still show, since they are the note's text. The resize handles and the align buttons stay. The text beside a chart is narrowed by a transparent border on the chart's side (never a margin or a width), so themes that set margins and widths of the note's blocks with `!important`, such as Minimal, keep the column.
+The setting **Charts as columns** switches all of this on and off. Off: no chart is a column and a chart aligned left or right only aligns, with the text after it below it; no column lines, **×**, grips or **Column ends** handle, no **+** to add a column or a row, and `%% column start %%` and `%% column end %%` lines do nothing (Live Preview shows them as the comments they are). Rows under a chart still show, since they are the note's text. The resize handles and the align buttons stay. The text beside a chart is narrowed by a transparent border on the chart's side (never a margin or a width), so themes that set margins and widths of the note's blocks with `!important`, such as Minimal, keep the column.
 
 ### Rows under a chart (6.3)
 

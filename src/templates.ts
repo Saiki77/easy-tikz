@@ -174,8 +174,8 @@ export interface PluginData {
     interfaceLanguage: LanguageSetting;
     /**
      * 6.3: Charts as columns, the switch for the whole column feature (src/columns): a chart aligned left or right
-     * with room beside it gets the note's text after it as a column, with its boundary, its + buttons, the + under it
-     * that adds a row and the `%% column end %%` line. Off: every chart stands alone, rows under a chart still show.
+     * with room beside it gets text of its section as a column, with its boundary, its + buttons, the + under it
+     * that adds a row and the lines `%% column start %%` and `%% column end %%`. Off: every chart stands alone, rows under a chart still show.
      * 6.3.1: off by default; on only once the person switches it on (columnsChosen, see columnsSetting).
      */
     chartColumns: boolean;

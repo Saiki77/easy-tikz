@@ -101,7 +101,7 @@ The short forms of version 4.4 still work and mean the same: `view x -3..3, y -4
 | `variables q, p` | Other axis letters. `x` and `y` keep working. |
 | `snippet` | The LaTeX export is only the tikzpicture, not a document. |
 | `set field = value` | Any chart field from the tables below, the value as JSON: `set showSlidersInNote = false`, `set displayWidth = 480`. |
-| `set displayAlign = "right"`, `set displayWidth = 350` | 6.3: the chart at the right (or `"left"`) of the note, 350 px wide (the picture scales). With 240 px of the note left beside it, the note's text after the block sits beside it: a column. See [Layout in the note](#layout-in-the-note-63-columns-rows-size-and-labels). |
+| `set displayAlign = "right"`, `set displayWidth = 350` | 6.3: the chart at the right (or `"left"`) of the note, 350 px wide (the picture scales). With 240 px of the note left beside it, text of its section of the note sits beside it: a column. See [Layout in the note](#layout-in-the-note-63-columns-rows-size-and-labels). |
 | `text below:` | Starts a row of Markdown under the chart in the note (6.3); every line after it, up to the next `text below:` or the end of the block, is that row. Chart lines go before the first `text below:`. |
 
 **Sliders:** `slider a from -1.1 to 1.1, starting at 0.8, in steps of 0.05`. `starting at` is optional (the slider starts at the low end), and so is `in steps of` (a step of about a hundredth of the range). Add `connected` when several charts of one note share the slider: `slider a from 0 to 2, connected` in two charts makes their sliders `a` move together in the note.
@@ -515,7 +515,7 @@ The options above set these fields. A `set` line or a `key=value` option can set
 | `boxRatio` | none | 3D only, with `boxAspect` `"custom"`: the lengths of the box, x : y : z, such as `[1, 2, 0.6]`. |
 | `showSlidersInNote` | `true` | Sliders under the chart in the note. Moving them never edits the note. |
 | `documentSetup` | `true` | The LaTeX export is a standalone document (`false`: only the tikzpicture). |
-| `displayWidth` `displayAlign` | (unset) | Width in px (it scales the picture) and `"left"`, `"center"` or `"right"` of the chart in the note. A chart aligned left or right that leaves 240 px of the note beside it gets the note's text after it as a column (6.3). With the AI server, set them with the `layout` of `add_chart` and `update_chart`. |
+| `displayWidth` `displayAlign` | (unset) | Width in px (it scales the picture) and `"left"`, `"center"` or `"right"` of the chart in the note. A chart aligned left or right that leaves 240 px of the note beside it gets text of its section of the note as a column (6.3). With the AI server, set them with the `layout` of `add_chart` and `update_chart`. |
 | `previewSize` | `760` | The long side of the chart's canvas in px (320 to 1600). Resizing a chart by its edges in the note writes it, so its letters keep their size on screen. Leave it out. |
 | `textBelow` | (unset) | 6.3: rows of Markdown under the chart in the note, a list of strings (`text below:` lines in a text block). |
 | `fitY` | `false` | `true`: y fits itself to what the chart draws, live (a text chart with an x range and no y range sets it). |
@@ -728,13 +728,13 @@ How a chart sits in its note. With the AI server, give `add_chart` or `update_ch
 
 ### Charts as columns
 
-A chart aligned left or right that leaves at least 240 px of the note beside it is a column: the note's text after its block sits beside it (the setting **Charts as columns**, off by default since 6.3.1; while it is off, no chart is a column: an aligned chart only aligns, `%% column end %%` lines do nothing, and `list_charts` says so). For a chart beside text:
+A chart aligned left or right that leaves at least 240 px of the note beside it is a column: text of the note sits beside it (the setting **Charts as columns**, off by default since 6.3.1; while it is off, no chart is a column: an aligned chart only aligns, `%% column start %%` and `%% column end %%` lines do nothing, and `list_charts` says so). For a chart beside text:
 
 1. Align it to a side: `set displayAlign = "right"` (or `"left"`). Without the line, or with `"center"`, it stands alone.
 2. Make it narrow: `set displayWidth = 350`. The tools take a note to be 700 px wide (Obsidian's readable line length), so a column chart is at most 460 px wide; 350 is half the note (`"width": "half"`). Without `displayWidth` a chart is as wide as its canvas, 760 px on the paper's longer side (a 10 x 10 cm chart is 760 px wide): it fills the note and stands alone, even when aligned.
-3. Write the block before the paragraphs that go beside it. A column holds the blocks after its chart, never the ones above.
+3. Put the block into the section whose text goes beside it (between two headings), before the paragraphs that explain it. The column takes whole paragraphs of that section: the text after the block first, and the text above it when there is too little after it (6.3.6). It never takes text of another section.
 
-Where the column ends: by itself it is as tall as the chart with its rows (every block that starts beside the chart is in it; the next one starts below). A `---` line or the next chart block ends it sooner. To end it after a chosen paragraph, the note has the line `%% column end %%` after that paragraph (an Obsidian comment: Reading view hides it); `"columnEndAfter"` writes or moves it, `"columnEnd": "auto"` removes it. A centred chart, or one too wide, stands alone and starts below a column above it. Charts in callouts, quotes and lists are never columns. `check_chart` says when a chart aligned to a side would not be a column, and `list_charts` shows how each chart sits.
+Where the column ends: by itself it is as tall as the chart with its rows. A paragraph joins when it fits or has at least three lines beside the chart; a long paragraph goes on under the chart at full width. A heading, a `---` line or the next chart block ends it sooner. To end it after a chosen paragraph, the note has the line `%% column end %%` after that paragraph (an Obsidian comment: Reading view hides it); `"columnEndAfter"` writes or moves it, `"columnEnd": "auto"` removes it. A line `%% column start %%` above the chart's block is the start a person chose by dragging: leave it there. A centred chart, or one too wide, stands alone and starts below a column above it. Charts in callouts, quotes and lists are never columns. `check_chart` says when a chart aligned to a side would not be a column, and `list_charts` shows how each chart sits.
 
 ### Rows under a chart
 
@@ -979,10 +979,10 @@ The `layout` argument of `add_chart` and `update_chart` (6.3, [Layout in the not
 | `align` | `"left"`, `"center"` or `"right"` | `set displayAlign = "right"` (`"center"` removes the line). |
 | `width` | px from 200 to 2000, `"half"` (350: half of a 700 px note), `"full"` (700) or `"auto"` (the chart's own width) | `set displayWidth = 350` (`"auto"` removes the line). |
 | `rows` | a list of Markdown texts | the `text below:` rows (`"textBelow"` in JSON), in place of the rows the chart has; `[]` removes them. |
-| `columnEndAfter` | a whole line of the note after the chart, or a heading's text | the line `% column end %` after the paragraph (or list, or heading) that holds it; an error when none matches. |
-| `columnEnd` | `"auto"` | removes the `% column end %` line: the column ends by itself. |
+| `columnEndAfter` | a whole line of the note after the chart, or a heading's text | the line `%% column end %%` after the paragraph (or list, or heading) that holds it; an error when none matches. |
+| `columnEnd` | `"auto"` | removes the `%% column start %%` and `%% column end %%` lines of the chart: the column chooses its text by itself. |
 
-The tools write it in the block's own form (text lines or JSON fields) and answer with a `Layout:` line: alignment, width, rows, whether the chart is a column in a 700 px note, and the line of its column end.
+The tools write it in the block's own form (text lines or JSON fields) and answer with a `Layout:` line: alignment, width, rows, whether the chart is a column in a 700 px note, and the lines of its column's start and end.
 
 | Tool | Arguments | Does |
 | --- | --- | --- |
@@ -992,7 +992,7 @@ The tools write it in the block's own form (text lines or JSON fields) and answe
 | `check_chart` | `chart`, `sliders` (optional, such as `{"a": 2}`) | Problems, ignored fields, and what the chart computes. |
 | `render_chart` | `chart`, `sliders` (optional) | A PNG picture of the chart: the last step, the still frame of what moves, a 3D chart in its set view. |
 | `add_chart` | `chart`, `note` (optional: path or name; the open note when left out), `after` (optional: a heading or whole line of the note, such as `## Results` or just `Results`; the chart goes right below it), `replace` (optional: a placeholder line such as `(chart goes here)`: the whole line, once in the note, at most 200 characters), `create` (optional: `true` to make the note when it does not exist), `layout` (optional, above) | Checks the chart and writes it into the note. Lines in code blocks and frontmatter never match. Refused while the check reports problems, when `after` or `replace` match no line, for a note that does not exist unless `create` is true, and for instruction files of AI agents. The answer names line numbers, not the note's text. |
-| `list_charts` | `note` (optional) | The charts in a note, numbered, each as the note writes it, with its layout: alignment, width, rows, column or alone, the line of its column end. |
+| `list_charts` | `note` (optional) | The charts in a note, numbered, each as the note writes it, with its layout: alignment, width, rows, column or alone, the lines of its column's start and end. |
 | `update_chart` | `index`, `chart` (optional with `layout`), `note` (optional), `layout` (optional) | Replaces chart number `index` of the note, keeping its layout. With `layout` and no `chart`, only the layout changes. |
 | `export_latex` | `chart`, `standalone` (optional, default true) | The pgfplots code the plugin exports. A coloured plane or bifurcation diagram is a PNG the code names (`\addplot graphics`): the answer says so; the PNG goes beside the .tex file (the editor's Copy LaTeX saves it). |
 | `active_note` | | The open note: path and headings. |

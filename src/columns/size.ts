@@ -23,6 +23,8 @@ export const MIN_SHOWN_H = 100;
 export const MAX_SHOWN_H = 1600;
 /** A width within this many px of half the note snaps to half. */
 export const SNAP_PX = 14;
+/** A bottom edge within this many px of the end of a block of the text beside the chart snaps to it. */
+export const SNAP_TEXT_PX = 9;
 /** Text a column chart leaves beside it (px). */
 export const MIN_TEXT_BESIDE = 240;
 /** Room between a column chart and its text (px). */
@@ -78,6 +80,8 @@ export interface SizeNow {
     shownW: number;
     /** The width snapped to half the note. */
     snapped: boolean;
+    /** The bottom edge snapped to the end of the text beside the chart (6.3.6). */
+    level?: boolean;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -129,6 +133,20 @@ export function resized(start: SizeStart, h: Handle, dx: number, dy: number): Si
     const shownH = clamp(shownH0 + dy, MIN_SHOWN_H, MAX_SHOWN_H);
     const hCm = tenth(clamp((start.hCm * shownH) / shownH0, MIN_CM, MAX_CM));
     return { wCm: start.wCm, hCm, preview: previewFor(start.canvasW, start.wCm, hCm), shownW: start.shownW, snapped: false };
+}
+
+/**
+ * A pointer move of handle `h` by (dx, dy): as `resized`, with the bottom edge level with the end of a block of the
+ * text beside the chart when it comes close (`ends`: the heights of the picture where that is so).
+ */
+export function resizedLevel(start: SizeStart, h: Handle, dx: number, dy: number, ends: readonly number[]): SizeNow {
+    const now = resized(start, h, dx, dy);
+    if (h !== 's') return now;
+    const from = (start.shownW * start.hCm) / start.wCm;
+    const near = ends.filter((e) => e >= MIN_SHOWN_H && e <= MAX_SHOWN_H && Math.abs(e - from - dy) < SNAP_TEXT_PX);
+    if (!near.length) return now;
+    const end = near.reduce((a, b) => (Math.abs(b - from - dy) < Math.abs(a - from - dy) ? b : a));
+    return { ...resized(start, h, dx, end - from), level: true };
 }
 
 /**

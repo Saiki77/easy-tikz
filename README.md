@@ -64,7 +64,7 @@ Sets, maps, intervals, inequalities, matrices, recurrences and sums in your note
 
 <img src="docs/media/readme/columns.webp" alt="A note about projectile motion. The chart of the throw, h(x) = x − 0.0981x², sits on the right; beside it the text with the formula of the path; under the chart two rows with the x and y components of the start speed and the range R = 10.2 m. After a rule the text runs across the whole page again." width="100%">
 
-Switch on **Charts as columns** in the settings and align a chart left or right: the text after it becomes a column beside it. Rows under the chart hold formulas, remarks and sources, in Reading view and Live Preview.
+Switch on **Charts as columns** in the settings and align a chart left or right: text of its section becomes a column beside it, in whole paragraphs, and long text goes on under the chart. Rows under the chart hold formulas, remarks and sources, in Reading view and Live Preview.
 
 ### Resize like a pane
 

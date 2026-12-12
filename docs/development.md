@@ -30,10 +30,11 @@ main.ts              # plugin entry: code-block processor, inline charts and sli
 src/
   live.ts            # the chart under a block while you edit it in Live Preview (a CodeMirror state field and block widget)
   columns/           # charts in notes (6.3): resize like a pane, charts as columns, rows under a chart
-    text.ts size.ts  # the blocks after a chart, where a column ends, the %% column end %% line; the resize numbers (pure)
-    reading.ts       # columns in Reading view: the sections beside a chart (no floats), re-laid after re-renders and scrolling
-    live.ts          # columns in Live Preview: line decorations, a spacer widget, the chart in a layer of the scroller
-    resize.ts boundary.ts rowsView.ts   # the resize handles, the column's boundary (the grip of an automatic end, the Column ends handle of a written one), the rows
+    plan.ts text.ts  # the rule of a column (6.3.6): the blocks of the chart's section, which of them stand beside it, the %% column start %% and %% column end %% lines, what a drag writes (pure)
+    size.ts          # the resize numbers, the snap to the end of the text (pure)
+    reading.ts       # columns in Reading view: the sections beside a chart (one float in the paragraph that goes on under it), re-laid after re-renders and scrolling
+    live.ts          # columns in Live Preview: line decorations, a spacer widget, one float in the line that goes on under the chart, the chart in a layer of the scroller
+    resize.ts boundary.ts rowsView.ts   # the resize handles, the column's boundary (the grips of its start and its end, the Column ends handle of a written end), the rows
   motion.ts          # charts that move: glides between two pictures, pop-ins of new objects
   blockjson.ts       # reading a block: text or (lenient) JSON
   chartdata.ts       # chart data: canonical form, minimize

@@ -62,7 +62,7 @@ import { ResizeHandles } from './src/columns/resize';
 import { ChartRows } from './src/columns/rowsView';
 import { ColumnChart, ReadingColumns, columnCharts, readingColumnsFor } from './src/columns/reading';
 import { Handle, MIN_TEXT_BESIDE, SizeNow, SizeStart, canvasOf, columnFits, columnsSetting, isCorner, sizePatch } from './src/columns/size';
-import { placeColumnEnd } from './src/columns/text';
+import { ColumnBounds, placeBounds } from './src/columns/plan';
 import { clipEdges, handlesIn, plusPlace } from './src/columns/edges';
 import { liveColumns } from './src/columns/live';
 import { ROWS_KEY, rowsOf } from './src/text/rows';
@@ -244,7 +244,7 @@ const NOTE_KEYS = ['displayWidth', 'displayAlign', 'size_x_cm', 'size_y_cm', 'pr
 let focusAfterWrite: { key: string; handle: Handle; at: number } | null = null;
 
 /** 6.3: the side of a chart's column when it was laid out last, so the chart drawn again after a write starts as a column. */
-const columnMemory = new Map<string, 'left' | 'right'>();
+const columnMemory = new Map<string, { side: 'left' | 'right'; top: number }>();
 
 /** The fenced block exactly as the note stores it (trailing whitespace of the body dropped). */
 function blockText(fenceTag: FenceTag, body: string): string {
@@ -1168,14 +1168,13 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
      * Merge a display patch (width / alignment, or the sliders when Connect
      * with others changes in the note; 6.3: the size a resize writes, the rows
      * under the chart) into the block and write the file once. A field patched
-     * to undefined is removed. `columnEnd` (6.3) places the `%% column end %%`
-     * line `columnEnd` lines below the block's closing fence, or removes it
-     * (null), in the same write. The markdown post-processor then re-renders
+     * to undefined is removed. `bounds` (6.3) places the lines of the column's
+     * start and end around the block, or removes them, in the same write. The markdown post-processor then re-renders
      * the block from the new source; slider positions survive (see sourceKey).
      * Returns the new block body, or null (after a Notice) when nothing was
      * saved.
      */
-    async persistDisplayPatch(sourcePath: string, fenceTag: FenceTag, source: string, patch: Record<string, unknown>, columnEnd?: number | null): Promise<string | null> {
+    async persistDisplayPatch(sourcePath: string, fenceTag: FenceTag, source: string, patch: Record<string, unknown>, bounds?: ColumnBounds): Promise<string | null> {
         const notFound = () => {
             new Notice(t('plugin.display.notFound'));
             return null;
@@ -1203,10 +1202,10 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
                 found = at >= 0;
                 if (at < 0) return content;
                 const next = content.slice(0, at) + updated + content.slice(at + original.length);
-                if (columnEnd === undefined) return next;
-                // 6.3: the column end line, counted from the block's closing fence.
-                const close = content.slice(0, at).split('\n').length - 1 + updated.split('\n').length - 1;
-                return placeColumnEnd(next.split('\n'), close, columnEnd === null ? null : close + columnEnd, tags).join('\n');
+                if (!bounds) return next;
+                // 6.3: the lines of the column's bounds, counted from the block's fences.
+                const open = content.slice(0, at).split('\n').length - 1;
+                return placeBounds(next.split('\n'), open, open + updated.split('\n').length - 1, bounds, tags).join('\n');
             });
         } catch (e) {
             new Notice(t('plugin.display.saveFailed', { error: errorText(e) }));
@@ -1343,6 +1342,8 @@ class InlineChart {
     /** The column layout of the Reading view the chart is in (Live Preview lays columns out in src/columns/live.ts). */
     private columns: ReadingColumns | null = null;
     private readonly columnChart: ColumnChart;
+    /** The heights of the chart that end with a block of the text beside it (px, 6.3.6): the bottom edge snaps to them. */
+    private textEnds: number[] = [];
     /** Watches the block's width: the room in the note decides whether the chart may be a column. */
     private sizeWatch: ResizeObserver | null = null;
     /** During a resize: the box the draft frames draw for (the box is measured on full drawings only), and what to go back to. */
@@ -1376,13 +1377,16 @@ class InlineChart {
             wrapper: () => this.wrapper,
             side: () => this.columnSide(),
             chartTags: () => new Set(this.plugin.data.renderTikzBlocks ? ['easy-tikz', 'tikz'] : ['easy-tikz']),
-            writeEnd: (rel) => void this.persist({}, rel),
-            close: () => void this.persist({ displayAlign: undefined }, null),
-            laid: (side) => {
-                if (side) columnMemory.set(this.key, side);
+            height: () => this.columnHeight(),
+            busy: () => !!this.resize?.busy(),
+            writeBounds: (bounds) => void this.persist({}, bounds),
+            close: () => void this.persist({ displayAlign: undefined }, { start: null, end: null }),
+            laid: (column) => {
+                this.textEnds = column?.ends ?? [];
+                if (column) columnMemory.set(this.key, { side: column.side, top: column.top });
                 else columnMemory.delete(this.key);
-                if (this.el.hasClass('etz-col-on') === !!side) return;
-                this.el.toggleClass('etz-col-on', !!side);
+                if (this.el.hasClass('etz-col-on') === !!column) return;
+                this.el.toggleClass('etz-col-on', !!column);
                 this.syncPlus();
             },
         };
@@ -1444,7 +1448,11 @@ class InlineChart {
         this.applyAlign(align === 'left' || align === 'right' ? align : 'center');
         // 6.3: a chart that was a column before its block was written stays one from its first frame (the layout confirms it).
         const wasColumn = this.live ? undefined : columnMemory.get(this.key);
-        if (wasColumn && wasColumn === align && this.plugin.columnsOn()) this.el.addClass('etz-col-host', `etz-col-host-${wasColumn}`);
+        if (wasColumn && wasColumn.side === align && this.plugin.columnsOn()) {
+            this.el.addClass('etz-col-host', `etz-col-host-${wasColumn.side}`);
+            this.el.setCssProps({ '--etz-col-top': `${wasColumn.top}px` });
+            this.wrapper.addClass('etz-col-fit');
+        }
         this.stage = this.wrapper.createDiv({ cls: 'etz-inline-stage' });
         this.box = this.stage.createDiv({ cls: 'tikz-rendered-chart etz-inline-box' });
         if (!this.live) {
@@ -2383,6 +2391,8 @@ class InlineChart {
             commit: (start, now, h) => this.resizeCommit(start, now, h),
             cancel: () => this.resizeBack(),
             natural: () => this.naturalWidth(),
+            // The text beside it ends here: as heights of the picture, without its rows.
+            ends: () => (this.el.hasClass('etz-col-on') ? this.textEnds.map((h) => h - (this.columnHeight() - this.box.offsetHeight)) : []),
             placement: (w, avail) => (!this.plugin.columnsOn() || this.align() === 'center' ? 'alone' : columnFits(this.align(), w, avail) ? 'beside' : 'tooWide'),
         });
         // A handle that had the focus when the block was written has it again in the chart drawn from the new block.
@@ -2460,6 +2470,15 @@ class InlineChart {
         return avail > 0 && columnFits(align, this.wrapper.offsetWidth, avail) ? align : null;
     }
 
+    /** 6.3.6: the chart's height without the controls under it: what its column's text is measured against. */
+    private columnHeight(): number {
+        const strip = this.wrapper.querySelector<HTMLElement>(':scope > .etz-inline-strip');
+        const rows = this.wrapper.querySelector<HTMLElement>(':scope > .etz-rows');
+        if (rows && !rows.hasClass('is-empty')) return this.wrapper.offsetHeight;
+        // Only controls under the picture: the sliders, the + that adds a row.
+        return strip ? strip.offsetTop : this.stage.offsetTop + this.stage.offsetHeight;
+    }
+
     /** 6.3: lay the chart's column out again (its alignment, its size or the setting changed). */
     relayColumn() {
         this.resize?.sync();
@@ -2510,11 +2529,11 @@ class InlineChart {
 
     /**
      * 6.3: write a patch of the block's fields (undefined removes one) and,
-     * with `columnEnd`, the column end line, in one write. On failure a Notice
+     * with `bounds`, the lines of the column's start and end, in one write. On failure a Notice
      * says why and the result is false.
      */
-    private async persist(patch: Record<string, unknown>, columnEnd?: number | null): Promise<boolean> {
-        const body = await this.plugin.persistDisplayPatch(this.sourcePath, this.fenceTag, this.source, patch, columnEnd);
+    private async persist(patch: Record<string, unknown>, bounds?: ColumnBounds): Promise<boolean> {
+        const body = await this.plugin.persistDisplayPatch(this.sourcePath, this.fenceTag, this.source, patch, bounds);
         if (body === null) return false;
         this.source = body;
         for (const [key, value] of Object.entries(patch)) {
