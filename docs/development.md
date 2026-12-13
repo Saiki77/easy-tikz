@@ -144,7 +144,7 @@ src/
   issues.ts          # problem text for the status chip and the line under inline charts
   whatsnew.ts        # the What's new popup: who sees it, what it says, its live chart
   svgFiles.ts        # charts as SVG files (5.0): one file per chart in the attachment folder, written when the picture changed
-  mathlabel.ts       # MathJax labels in the preview
+  mathlabel.ts       # MathJax labels in the preview, always measured in the main window (6.3.8)
   webkit.ts          # what HTML inside a chart's SVG needs on iPhone and iPad (no paint layers)
   math.ts            # MathHelper: compatibility wrapper over the expression engine
   colors.ts          # palette and its \definecolor names

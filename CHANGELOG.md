@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.8] - 2026-12-13
+
+### Fixed
+
+- **Formulas in the theme's font after an update** (issue #14). After an update of the plugin in the settings window, every formula that was new in a chart (another **Preview size**, a title, an axis name) was plain text until Obsidian started again; only the formulas drawn before kept the math font. The plugin measured them in the settings window, which had closed. It measures them in the main window now.
+- **No chart cards on formulas after an update.** After an update in the settings window, resting on a formula of a note opened no card until Obsidian started again. The plugin listens in the main window and in every window of notes now, whichever is active when it loads.
+- **Formulas a little off in their place** in charts drawn while the settings window was open, and in a note in a window of its own.
+
 ## [6.3.7] - 2026-12-13
 
 ### Fixed

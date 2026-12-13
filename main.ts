@@ -368,6 +368,27 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         this.unloaded = true;
     }
 
+    /**
+     * 6.3.8: `act` once on the page of every window: the main one, the
+     * active one, the windows of notes that were open before the plugin
+     * loaded, and each window opened later. Up to 6.3.7 the first was the
+     * active window alone, which is the settings window during an update:
+     * formulas in the main window had no hover card until Obsidian started
+     * again.
+     */
+    private inEachWindow(act: (doc: Document) => void) {
+        const done = new WeakSet<Document>();
+        const once = (doc: Document) => {
+            if (this.unloaded || done.has(doc)) return;
+            done.add(doc);
+            act(doc);
+        };
+        once(window.document);
+        once(activeDocument);
+        this.registerEvent(this.app.workspace.on('window-open', (_w, win) => once(win.document)));
+        this.app.workspace.onLayoutReady(() => this.app.workspace.iterateAllLeaves((leaf) => once(leaf.view.containerEl.ownerDocument)));
+    }
+
     async onload() {
         const stored = (await this.loadData()) as Partial<PluginData> | null;
         // Turned off while its data was read (an update or a second toggle meanwhile): a later load does the work,
@@ -495,26 +516,21 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         this.registerMarkdownPostProcessor((el, ctx) => hover.tag(el, ctx));
         this.registerEditorExtension(hover.editorMarks());
         // The highlight under formulas with a chart: a class on the body of each window.
-        this.applyFormulaMarks(activeDocument);
-        this.registerEvent(this.app.workspace.on('window-open', (_w, win) => this.applyFormulaMarks(win.document)));
-        // Windows that were open before the plugin loaded (turned on or updated with a window of notes open).
-        this.app.workspace.onLayoutReady(() => this.app.workspace.iterateAllLeaves((leaf) => this.applyFormulaMarks(leaf.view.containerEl.ownerDocument)));
+        this.inEachWindow((doc) => this.applyFormulaMarks(doc));
         this.register(() => {
             for (const doc of this.markDocs) {
                 doc.body.removeClass('etz-formula-marks', 'etz-formula-fill', 'etz-formula-square');
                 doc.body.setCssProps({ '--etz-mark-colour': '' });
             }
         });
-        const hoverIn = (doc: Document) => {
+        this.inEachWindow((doc) => {
             this.registerDomEvent(doc, 'mouseover', (e) => hover.over(e));
             this.registerDomEvent(doc, 'pointerdown', (e) => hover.press(e));
             if (Platform.isMobile) this.registerDomEvent(doc, 'click', (e) => hover.tap(e));
             this.registerDomEvent(doc, 'keydown', (e) => {
                 if (e.key === 'Escape') hover.close();
             });
-        };
-        hoverIn(activeDocument);
-        this.registerEvent(this.app.workspace.on('window-open', (_w, win) => hoverIn(win.document)));
+        });
         this.register(() => hover.close());
         this.addCommand({
             id: 'plot-formula',
@@ -550,8 +566,7 @@ export default class EasyTikzPlugin extends Plugin implements PluginHost {
         this.addSettingTab(new EasyTikzSettingTab(this.app, this));
 
         // Chart colours: the theme's or the export's (styles.css), in the main window and every popout.
-        this.applyChartColours(activeDocument);
-        this.registerEvent(this.app.workspace.on('window-open', (_w, win) => this.applyChartColours(win.document)));
+        this.inEachWindow((doc) => this.applyChartColours(doc));
         this.register(() => {
             for (const doc of this.colourDocs) doc.body.removeClass('etz-export-colours');
         });

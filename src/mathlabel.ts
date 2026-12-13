@@ -24,12 +24,19 @@ export function extractMathSource(text: string): string | null {
     return labelMathSource(text);
 }
 
-// Offscreen host used to measure MathJax's rendered size before it's
-// inserted into the (possibly still-detached) plot SVG.
+/**
+ * The hidden box labels are measured in before they go into the (possibly
+ * still detached) chart. 6.3.8 (issue 14): always in the main window, which
+ * stays open as long as the plugin runs. Up to 6.3.7 it stood in the window
+ * that was active when the first label was drawn. An update of the plugin
+ * happens in the settings window: with that window closed, every new label
+ * measured 0 x 0 and was drawn as plain text, and only the labels measured
+ * before kept the math font.
+ */
 let measureHost: HTMLDivElement | null = null;
 function getMeasureHost(): HTMLDivElement {
     if (!measureHost || !measureHost.isConnected) {
-        measureHost = activeDocument.body.createDiv({ cls: 'easy-tikz-measure-host' });
+        measureHost = window.document.body.createDiv({ cls: 'easy-tikz-measure-host' });
     }
     return measureHost;
 }
@@ -58,6 +65,15 @@ const MATH_SIZE_MULTIPLIER = 1.05;
  * the 1.5 of a note's text, so a formula stood a little low in its box.
  */
 const MATH_LINE_HEIGHT = '1.3';
+
+/**
+ * 6.3.8: a character with no width (word joiner) beside each formula.
+ * Obsidian's other windows (a note moved to a new window) are in quirks
+ * mode, where a line without text of its own has no line height: a formula
+ * was less tall there than in the main window, where it is measured, and
+ * stood too high in its box.
+ */
+const LINE_HOLDER = '\u2060';
 
 /**
  * Rendered and measured labels by (font size, colour, source): slider drags
@@ -117,6 +133,7 @@ export function renderMixedLabel(parts: LabelPart[], color: string, fontSizePx: 
             m.setCssStyles({ fontSize: `${MATH_SIZE_MULTIPLIER}em`, fontWeight: '400' });
             oneLine(m);
             withoutLayers(m);
+            m.appendText(LINE_HOLDER);
             box.appendChild(m);
         }
         return box;
@@ -141,6 +158,7 @@ function mathElement(mathSource: string, color: string, fontSizePx: number): HTM
     });
     oneLine(el);
     withoutLayers(el);
+    el.appendText(LINE_HOLDER);
     return el;
 }
 
@@ -165,7 +183,7 @@ function oneLine(el: HTMLElement): void {
     }
 }
 
-/** The size of a label element, measured in the offscreen host. Throws for an empty render. */
+/** The size of a label element, measured in the hidden box. Throws for an empty render. */
 function measure(el: HTMLElement): { width: number; height: number } {
     const host = getMeasureHost();
     host.appendChild(el);
@@ -175,12 +193,12 @@ function measure(el: HTMLElement): { width: number; height: number } {
     return { width: rect.width, height: rect.height };
 }
 
-/** Resolves when the fonts the document asked for so far have loaded (MathJax's glyph fonts load on first use). */
+/** Resolves when the fonts the main window (where labels are measured) asked for so far have loaded (MathJax's glyph fonts load on first use). */
 function fontsLoaded(): Promise<void> {
     // Test documents have no FontFaceSet: nothing to wait for there.
-    if (!('fonts' in activeDocument)) return Promise.resolve();
+    if (!('fonts' in window.document)) return Promise.resolve();
     const done = (): void => undefined;
-    return activeDocument.fonts.ready.then(done, done);
+    return window.document.fonts.ready.then(done, done);
 }
 
 /**

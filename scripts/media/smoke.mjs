@@ -1514,6 +1514,81 @@ if (started) {
             }
             return `${formulas} formulas in their boxes, particles and a plane, no paint layers`;
         });
+        await check('math labels (6.3.8, issue 14): after an update with the settings window open, and in a pop-out window, every new label keeps the math font and fills its box, and formulas open their cards', async () => {
+            const lines = ['show x from -4.4 to 6 and y from -32 to 77', 'plot f1(x) = x^2, with a legend', 'plot f2(x) = x^3 - 3x in blue, with a legend'];
+            const named = [...lines, 'title "Plot of $x^2$"', 'xlabel $x_1$', 'ylabel $\\frac{y}{2}$'];
+            const block = (l) => '```easy-tikz\n' + l.join('\n') + '\n```\n\nend\n';
+            const note = 'Labels after an update';
+            // The charts of the note wherever it is open: how many labels are math, what is plain text, and what does not fill its box.
+            const look = () =>
+                obs.call((file) => {
+                    const view = app.workspace.getLeavesOfType('markdown').map((l) => l.view).find((v) => v.file?.path === file);
+                    const svg = view ? Array.from(view.containerEl.querySelectorAll('.etz-inline-box svg')).find((x) => x.getBoundingClientRect().width > 100) : null;
+                    if (!svg) return null;
+                    const k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+                    const fos = Array.from(svg.querySelectorAll('foreignObject[data-export-text]'));
+                    return {
+                        popout: svg.ownerDocument !== document,
+                        math: fos.length,
+                        plain: Array.from(svg.querySelectorAll('text')).map((t) => t.textContent).filter((t) => !/^[-\u2212\d.,]+$/.test(t)),
+                        off: fos.map((f) => ({ text: f.getAttribute('data-export-text'), by: Math.round((f.firstElementChild.getBoundingClientRect().height / k - Number(f.getAttribute('height'))) * 10) / 10 })).filter((l) => Math.abs(l.by) > 0.8),
+                    };
+                }, `${note}.md`);
+            const drawn = async (l, math, what) => {
+                await obs.call((file, text) => {
+                    const e = app.workspace.getLeavesOfType('markdown').map((x) => x.view).find((v) => v.file?.path === file).editor;
+                    e.setValue(text);
+                    e.setCursor({ line: e.lastLine(), ch: 0 });
+                }, `${note}.md`, block(l));
+                await obs.sleep(1200);
+                const got = await look();
+                assert(got, `${what}: no chart`);
+                assert(got.math === math && !got.plain.length, `${what}: ${got.math} of ${math} labels in math, as plain text: ${got.plain.join(', ')}`);
+                assert(!got.off.length, `${what}: ${got.off.map((o) => `${o.text} is ${o.by} taller than its box`).join('; ')}`);
+                return got;
+            };
+            await obs.writeNote(note, block(lines));
+            await obs.openNote(note, { mode: 'live' });
+            // As an update from the store: the settings window is the active one while the plugin loads again and draws.
+            await obs.call(() => { app.setting.open(); app.setting.openTabById('community-plugins'); });
+            await obs.waitFor(() => obs.call(() => activeDocument !== document), { timeout: 8000, message: 'the settings window to be the active one' });
+            await obs.call(async (id) => { await app.plugins.disablePlugin(id); await app.plugins.enablePlugin(id); }, PLUGIN_ID);
+            await obs.waitFor(async () => (await look())?.math === 2, { timeout: 8000, message: 'the chart after the update' });
+            await obs.sleep(700);
+            const first = await look();
+            assert(!first.off.length, `drawn with the settings window open: ${first.off.map((o) => `${o.text} is ${o.by} taller than its box`).join('; ')}`);
+            await obs.call(() => app.setting.close());
+            await obs.waitFor(() => obs.call(() => activeDocument === document), { timeout: 8000, message: 'the main window to be the active one again' });
+            await drawn([...lines, 'set previewSize = 1000'], 2, 'another preview size');
+            await drawn(named, 5, 'a title and axis names');
+            // The hover of formulas too: up to 6.3.7 only the window that was active at the load (the settings) had it.
+            await obs.writeNote('Hover after an update', 'The parabola $f(x) = x^2$ in a line.\n');
+            await obs.openNote('Hover after an update', { mode: 'reading' });
+            await obs.sleep(600);
+            const at = await obs.call(() => {
+                const b = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view mjx-container').getBoundingClientRect();
+                return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+            });
+            await obs.mouse.move({ x: 5, y: 5 });
+            await obs.mouse.move(at, { steps: 4 });
+            await obs.waitFor(() => obs.call(() => !!document.querySelector('.etz-formula-pop')), { timeout: 4000, message: 'the card of a formula after an update' });
+            await obs.mouse.move({ x: 5, y: 5 });
+            await obs.sleep(600);
+            await obs.openNote(note, { mode: 'live' });
+            // The same note in a window of its own.
+            await obs.call(() => { app.workspace.moveLeafToPopout(app.workspace.getLeavesOfType('markdown')[0]); });
+            try {
+                await obs.sleep(1500);
+                const out = await drawn([...named, 'set previewSize = 600'], 5, 'in a pop-out window');
+                assert(out.popout, 'the note is not in a window of its own');
+            } finally {
+                await obs.call((file) => { for (const l of app.workspace.getLeavesOfType('markdown')) if (l.view.file?.path === file && l.view.containerEl.ownerDocument !== document) l.detach(); }, `${note}.md`);
+                await obs.sleep(800);
+            }
+            await obs.openNote(note, { mode: 'live' });
+            await drawn([...named, 'set previewSize = 900'], 5, 'after the pop-out window has closed');
+            return 'update with the settings window open, another size, title and axis names, a formula card, a pop-out window';
+        });
         await check('no axes in 3D: no box edges, ticks, numbers or names; a grid the chart asks for stays (6.2.1)', async () => {
             const noAxesNote = 'No axes 3D';
             const block = (lines) => '```easy-tikz\n' + lines.join('\n') + '\n```\n';
