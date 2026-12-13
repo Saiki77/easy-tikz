@@ -36,6 +36,7 @@ import { resolveCssColor } from '../colors';
 import { colormapRgb } from '../colormaps';
 import type { LiveImage, LiveParticles, LivePrim, LiveShapes } from './liveprims';
 import { themedColor } from './liveprims';
+import { svgCanvasContext } from '../webkit';
 
 /** Canvas pixels per screen pixel at most. */
 const MAX_DPR = 2;
@@ -174,13 +175,17 @@ export class LiveLayer {
         const hasShapes = prims.some((p) => p.at);
         if (hasFlow && !this.flowCanvas) {
             this.flowCanvas = createEl('canvas', { cls: 'etz-motion-canvas' });
+            svgCanvasContext(this.flowCanvas); // 6.3.7
             box.prepend(this.flowCanvas);
         }
         if (!hasFlow && this.flowCanvas) {
             this.flowCanvas.remove();
             this.flowCanvas = null;
         }
-        if (hasShapes && !this.shapeCanvas) this.shapeCanvas = box.createEl('canvas', { cls: 'etz-motion-canvas' });
+        if (hasShapes && !this.shapeCanvas) {
+            this.shapeCanvas = box.createEl('canvas', { cls: 'etz-motion-canvas' });
+            svgCanvasContext(this.shapeCanvas); // 6.3.7
+        }
         if (!hasShapes && this.shapeCanvas) {
             this.shapeCanvas.remove();
             this.shapeCanvas = null;

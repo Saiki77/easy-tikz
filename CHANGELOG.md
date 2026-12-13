@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.7] - 2026-12-13
+
+### Fixed
+
+- **Formulas in charts on iPhone and iPad** (issue #14). The formulas of a legend, of points and of other labels were drawn at the top left of the chart, not at their place. WebKit misplaces parts of a formula that MathJax 4 clips; a chart's labels are no longer clipped.
+- **Coloured planes, bifurcation diagrams and moving particles on iPhone and iPad** (issue #15). The picture was not scaled with the chart, so a chart with a large **Preview size** showed only a corner of it.
+- **Formulas a little low in their place**, on every system (issue #14). With a small **Preview size** a formula in a legend stood up to 10 px below its line, at the normal size about 1 px.
+
 ## [6.3.6] - 2026-12-12
 
 Smarter chart columns (setting **Charts as columns**).

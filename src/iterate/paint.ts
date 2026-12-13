@@ -18,6 +18,7 @@ import { paintAll } from './pixels';
 import { drawGpu, gpuFits } from './gl';
 import { MAX_EMBED_SIDE, pngDataUrl } from './export';
 import { encodePng } from './png';
+import { svgCanvasContext } from '../webkit';
 
 /** The time the CPU paints in one animation frame at most (ms). */
 const FRAME_BUDGET_MS = 10;
@@ -135,7 +136,7 @@ function coarse(ctx: CanvasRenderingContext2D, prim: PixelPrim, view: View, w: n
 
 /** Paint a layer into its canvas: from the kept pictures, the GPU, or the CPU (coarse now, then in tiles). */
 function paint(canvas: HTMLCanvasElement, prim: PixelPrim, view: View, draft: boolean): void {
-    const ctx = canvas.getContext('2d');
+    const ctx = svgCanvasContext(canvas); // 6.3.7
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;

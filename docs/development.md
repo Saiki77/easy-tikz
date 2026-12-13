@@ -145,6 +145,7 @@ src/
   whatsnew.ts        # the What's new popup: who sees it, what it says, its live chart
   svgFiles.ts        # charts as SVG files (5.0): one file per chart in the attachment folder, written when the picture changed
   mathlabel.ts       # MathJax labels in the preview
+  webkit.ts          # what HTML inside a chart's SVG needs on iPhone and iPad (no paint layers)
   math.ts            # MathHelper: compatibility wrapper over the expression engine
   colors.ts          # palette and its \definecolor names
   colormaps.ts       # colour maps by height for surfaces: the stops the preview and the export share

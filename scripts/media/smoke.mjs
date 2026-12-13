@@ -1469,6 +1469,51 @@ if (started) {
             assert(got.plainStroke && got.plainStroke.includes('color-mix'), `plain halo: ${got.plainStroke}`);
             return 'math label drawn by MathJax, halos take the fill colour, no box';
         });
+        await check('inside a chart\'s SVG: formulas fill their boxes at a low preview size, and nothing has a paint layer WebKit would misplace (6.3.7)', async () => {
+            const legend = ['show x from -4.4 to 6 and y from -32 to 77', 'plot f1(x) = x^2, with a legend', 'plot f2(x) = x^3 - 3x in blue, with a legend'];
+            // One chart per note (a chart below the fold draws when it is scrolled to): its lines, and what it must show.
+            const charts = [
+                { lines: [...legend, 'set previewSize = 300'], formulas: 2 },
+                { lines: legend, formulas: 2 },
+                { lines: ['show x from 0 to 6 and y from 0 to 4', 'point (1, 1) labelled "$\\\\overline{AB}$"', 'point (3, 1) labelled "area $\\\\frac{a}{b}$ here"', 'point (5, 1) labelled "$\\\\begin{pmatrix}1\\\\\\\\2\\\\\\\\3\\\\end{pmatrix}$"'], formulas: 3 },
+                { lines: ['show x from -6 to 6 and y from -4 to 4', 'draw the vector field $F(x, y) = (y, -\\sin x)$, with moving particles'], canvas: '.etz-motion-layer' },
+                { lines: ['show x from -2.4 to 1 and y from -1.15 to 1.15', 'set previewSize = 1400', 'colour the plane by $z_{n+1} = z_n^2 + c$, $z_0 = 0$, $c = x + i y$, 50 steps'], canvas: '.etz-pixels' },
+            ];
+            const look = () =>
+                obs.call(() => {
+                    const fos = Array.from(document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view .block-language-easy-tikz svg foreignObject'));
+                    const layered = new Set();
+                    for (const fo of fos) {
+                        for (const el of fo.querySelectorAll('*')) {
+                            const c = getComputedStyle(el);
+                            const why = [c.clipPath !== 'none' && 'clip-path', c.position !== 'static' && 'position', c.transform !== 'none' && 'transform', c.opacity !== '1' && 'opacity', c.willChange !== 'auto' && 'will-change'].filter(Boolean);
+                            if (why.length) layered.add(`${el.localName}: ${why.join(', ')}`);
+                        }
+                    }
+                    const labels = fos.filter((f) => f.hasAttribute('data-export-text')).map((f) => {
+                        const a = f.getBoundingClientRect();
+                        const b = f.firstElementChild.getBoundingClientRect();
+                        return { text: f.getAttribute('data-export-text'), low: Math.round((b.top - a.top) * 10) / 10, taller: Math.round((b.height - a.height) * 10) / 10 };
+                    });
+                    return { labels, layered: Array.from(layered), canvases: fos.filter((f) => f.querySelector('canvas')).map((f) => `.${f.getAttribute('class')}`) };
+                });
+            let formulas = 0;
+            for (const [i, chart] of charts.entries()) {
+                const note = `Labels and layers ${i + 1}`;
+                await obs.writeNote(note, '```easy-tikz\n' + chart.lines.join('\n') + '\n```\n');
+                await obs.openNote(note, { mode: 'reading' });
+                const there = (l) => l.labels.length === (chart.formulas || 0) && (!chart.canvas || l.canvases.includes(chart.canvas));
+                await obs.waitFor(async () => there(await look()), { timeout: 8000, message: `the formulas or the picture of chart ${i + 1}` });
+                // MathJax's styles and fonts arrive within a few frames, and the chart draws again.
+                await obs.sleep(700);
+                const got = await look();
+                const off = got.labels.filter((l) => Math.abs(l.low) > 0.6 || Math.abs(l.taller) > 0.8);
+                assert(!off.length, off.map((l) => `chart ${i + 1}: ${l.text} starts ${l.low} px below its box and is ${l.taller} px taller`).join('; '));
+                assert(!got.layered.length, `chart ${i + 1}, with a paint layer: ${got.layered.join('; ')}`);
+                formulas += got.labels.length;
+            }
+            return `${formulas} formulas in their boxes, particles and a plane, no paint layers`;
+        });
         await check('no axes in 3D: no box edges, ticks, numbers or names; a grid the chart asks for stays (6.2.1)', async () => {
             const noAxesNote = 'No axes 3D';
             const block = (lines) => '```easy-tikz\n' + lines.join('\n') + '\n```\n';

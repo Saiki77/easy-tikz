@@ -1,6 +1,7 @@
 import { renderMath, finishRenderMath, loadMathJax } from 'obsidian';
 import { LabelPart, labelMathSource } from './mathcontext';
 import { LabelCache } from './labelcache';
+import { withoutLayers } from './webkit';
 
 /**
  * Real LaTeX rendering for annotation/title/legend text, layered on top of
@@ -52,6 +53,13 @@ export interface MathLabel {
 const MATH_SIZE_MULTIPLIER = 1.05;
 
 /**
+ * 6.3.7: the line height of a math label. Up to 6.3.6 the label took it from
+ * where it stood: it was measured with the interface's 1.3 and drawn with
+ * the 1.5 of a note's text, so a formula stood a little low in its box.
+ */
+const MATH_LINE_HEIGHT = '1.3';
+
+/**
  * Rendered and measured labels by (font size, colour, source): slider drags
  * re-render the chart every frame, and measuring forces a layout per label,
  * so a label whose size has settled is served as a clone. MathJax adds the
@@ -96,6 +104,7 @@ export function renderMixedLabel(parts: LabelPart[], color: string, fontSizePx: 
             lineHeight: 'normal',
             whiteSpace: 'nowrap',
             display: 'inline-block',
+            verticalAlign: 'top',
             pointerEvents: 'none',
         });
         for (const part of parts) {
@@ -107,6 +116,7 @@ export function renderMixedLabel(parts: LabelPart[], color: string, fontSizePx: 
             // MathJax's size relative to the words, as a math label has it; its own weight.
             m.setCssStyles({ fontSize: `${MATH_SIZE_MULTIPLIER}em`, fontWeight: '400' });
             oneLine(m);
+            withoutLayers(m);
             box.appendChild(m);
         }
         return box;
@@ -122,10 +132,15 @@ function mathElement(mathSource: string, color: string, fontSizePx: number): HTM
     el.setCssStyles({
         color,
         fontSize: `${fontSizePx * MATH_SIZE_MULTIPLIER}px`,
+        lineHeight: MATH_LINE_HEIGHT,
         display: 'inline-block',
+        // 6.3.7: at the top of its box, not on the line of the note's text around the chart: that line is
+        // taller than a small label (a low Preview size), which pushed the label down.
+        verticalAlign: 'top',
         pointerEvents: 'none',
     });
     oneLine(el);
+    withoutLayers(el);
     return el;
 }
 
