@@ -13,6 +13,7 @@
 //   npm run media:smoke                 # plugin bundled from the current sources
 //   npm run media:smoke -- --root       # the main.js / styles.css in the repository root (after npm run build)
 //   npm run media:smoke -- --port 9350 --work /tmp/etz-smoke
+//   npm run media:smoke -- --root --only 'phone|network-learns'   # only the checks whose name matches (checks that build on others may need them too)
 //   npm run media:smoke -- --show       # visible test windows (by default they are invisible and never take the focus)
 //
 // Prints one PASS / FAIL line per check and exits non-zero when a check failed.
@@ -27,17 +28,19 @@ const { values: args } = parseArgs({
         port: { type: 'string' },
         work: { type: 'string' },
         root: { type: 'boolean', default: false },
+        only: { type: 'string' },
         // Show the test windows (also ETZ_SHOW=1). By default they are invisible and never take the focus (lib/obsidian.mjs, quiet windows).
         show: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
     },
 });
 if (args.help) {
-    console.log('Usage: node scripts/media/smoke.mjs [--port 9341] [--work <dir>] [--root] [--show]');
+    console.log('Usage: node scripts/media/smoke.mjs [--port 9341] [--work <dir>] [--root] [--only <pattern>] [--show]');
     process.exit(0);
 }
 const port = Number(args.port || process.env.ETZ_MEDIA_PORT || PORTS.smoke);
 const workDir = path.resolve(args.work || defaultWorkDir(port));
+const only = args.only ? new RegExp(args.only, 'i') : null;
 
 let passed = 0;
 let failed = 0;
@@ -74,6 +77,11 @@ function newErrors() {
  * console error meanwhile. `fn` may return a short detail for the PASS line.
  */
 async function check(name, fn) {
+    // The first ones load what the others use and start the app: they always run.
+    if (only && !only.test(name) && !/bundles? from|defined in|^Obsidian starts/.test(name)) {
+        skipped++;
+        return false;
+    }
     let detail = '';
     try {
         detail = (await fn()) || '';
@@ -3680,6 +3688,79 @@ if (started) {
             });
             assert(ai.titles[0] === 'AI apps on a computer' && !ai.toggle, `AI tab: ${JSON.stringify(ai)}`);
             return `${editor.w} x ${editor.h}, stacked`;
+        });
+
+        // 6.3.9: every note with a wide chart scrolled sideways (a hidden label beside the chart), and a swipe that
+        // began on a chart's edge resized the chart and wrote that into the note.
+        await check('phone: a note with a chart does not scroll sideways, and a finger that starts on a chart\'s edge scrolls the note and writes nothing (6.3.9)', async () => {
+            const chart = '```easy-tikz\nview x -3..3, y -4..4\nf(x) = x^3 - 3x | blue\n```\n';
+            const words = 'Text above and below the chart, long enough for a few lines on a phone, so that the note has something to scroll.\n\n';
+            const notes = {
+                'Swipe chart': words + chart + '\n' + words.repeat(14),
+                'Swipe callout': words + '> [!note] A callout\n' + chart.trimEnd().split('\n').map((l) => `> ${l}`).join('\n') + '\n\n' + words.repeat(14),
+            };
+            const until = async (fn, what) => {
+                const t = Date.now();
+                while (Date.now() - t < 20000) {
+                    if (await obs.call(fn).catch(() => false)) return;
+                    await obs.sleep(150);
+                }
+                throw new Error(`timed out waiting for ${what}`);
+            };
+            await obs.call(() => { for (const b of document.querySelectorAll('.modal-container :is(.modal-close-button, .modal-header-button)')) b.click(); });
+            await until(() => !document.querySelector('.modal.tikz-modal'), 'the editor to close');
+            await obs.cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+            const seen = [];
+            // A phone, an iPad mini and an iPad, upright.
+            for (const [w, h] of [[390, 844], [744, 1100], [834, 1100]]) {
+                await obs.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+                for (const [name, text] of Object.entries(notes)) {
+                    await obs.call(async (path, body) => {
+                        const had = app.vault.getAbstractFileByPath(path);
+                        const file = had ?? (await app.vault.create(path, body));
+                        if (had) await app.vault.modify(had, body);
+                        const leaf = app.workspace.getLeaf(false);
+                        await leaf.setViewState({ type: 'empty' });
+                        await leaf.openFile(file, { active: true, state: { mode: 'preview' } });
+                    }, `${name}.md`, text);
+                    await until(() => !!document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .etz-inline-box svg'), `the chart of ${name}`);
+                    await obs.sleep(300);
+                    const wide = await obs.call(() => {
+                        const view = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .markdown-preview-view');
+                        return [view, ...view.querySelectorAll('.callout, .callout-content')].map((e) => {
+                            e.scrollLeft = 9999;
+                            const moved = e.scrollLeft;
+                            e.scrollLeft = 0;
+                            return moved;
+                        });
+                    });
+                    assert(wide.every((x) => x === 0), `${name} at ${w} px scrolls sideways by ${JSON.stringify(wide)} px`);
+                }
+                // The callout's chart is on the page now; the plain one again for the finger.
+                await obs.call(async () => app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath('Swipe chart.md'), { active: true, state: { mode: 'preview' } }));
+                await until(() => !!document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .etz-inline-box svg') && !document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .callout'), 'the chart');
+                await obs.sleep(300);
+                const from = await obs.call(() => {
+                    const r = document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .etz-inline-box').getBoundingClientRect();
+                    return { x: r.left + r.width / 2, y: r.bottom + 1 };
+                });
+                const finger = (type, y) => obs.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === null ? [] : [{ x: from.x, y, id: 1 }] });
+                await finger('touchStart', from.y);
+                for (let i = 1; i <= 12; i++) {
+                    await finger('touchMove', from.y - i * 14);
+                    await obs.sleep(16);
+                }
+                await finger('touchEnd', null);
+                await obs.sleep(900);
+                const after = await obs.call(async () => ({
+                    scrolled: document.querySelector('.workspace-leaf.mod-active .markdown-reading-view .markdown-preview-view').scrollTop,
+                    text: await app.vault.read(app.vault.getAbstractFileByPath('Swipe chart.md')),
+                }));
+                assert(after.text === notes['Swipe chart'], `at ${w} px the swipe wrote into the note: ${JSON.stringify(after.text.slice(words.length, words.length + 160))}`);
+                assert(after.scrolled > 60, `at ${w} px the swipe did not scroll the note (${after.scrolled} px)`);
+                seen.push(w);
+            }
+            return `${seen.join(', ')} px wide, a chart alone and in a callout`;
         });
 
         await check('no console errors in the whole run', async () => {

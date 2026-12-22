@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.3.9] - 2026-12-22
+
+### Fixed
+
+- **Notes with a chart no longer scroll sideways** on iPhone and iPad, and in narrow panes on a computer. The hidden label of the resize guide stood beside the chart and made the page wider: by 49 px on an iPhone, up to 13 px on an iPad, 73 px in a callout or an embedded note.
+- **A swipe that starts on the edge of a chart scrolls the note.** On touch screens it took the resize handle, which a finger cannot see, and wrote a new size into the note. The handles and the **+** beside a chart are for a mouse, a pen and the keyboard now; on phones and tablets they show when a mouse or a pen comes to the chart. The grips and the **×** of a chart's column take a tap only while they show.
+
+### Changed
+
+- **Sliders under a chart and in a formula's card are easier to hit with a finger** on phones and tablets: the knob takes a finger within 36 px (16 px before), the reset button too.
+
 ## [6.3.8] - 2026-12-13
 
 ### Fixed

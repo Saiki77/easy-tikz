@@ -13,8 +13,20 @@
     z-index: 6;
     opacity: 0;
     transition: opacity 0.15s ease;
-    touch-action: none;
     outline: none;
+}
+
+/* 6.3.9: a finger scrolls the note, also from a chart's edge, where it cannot see the handles; only a mouse or a
+   pen over the chart (etz-pointed, set in main.ts) takes them. */
+.etz-inline-stage.etz-pointed > .etz-resize-handle {
+    touch-action: none;
+}
+
+/* 6.3.9: on phones and tablets the handles and the + are not there until a mouse or a pen comes to the chart:
+   without a hover nobody saw them, and a tap or a swipe that met one changed the note. */
+.is-mobile .etz-inline-stage:not(.etz-pointed) > .etz-resize-handle,
+.is-mobile .etz-inline-stage.etz-col-addable:not(.etz-pointed) > button.etz-col-plus {
+    display: none;
 }
 
 .etz-inline-stage:hover > .etz-resize-handle,
@@ -174,7 +186,8 @@
     z-index: 6;
     border-left: 1px dashed var(--interactive-accent);
     pointer-events: none;
-    opacity: 0;
+    /* 6.3.9: not only clear: its label beside the chart's edge made every note with a wide chart scroll sideways. */
+    display: none;
 }
 
 .etz-resize-guide.is-left {
@@ -182,7 +195,7 @@
 }
 
 .etz-resize-guide.is-on {
-    opacity: 1;
+    display: block;
 }
 
 .etz-resize-guide > span {
@@ -441,6 +454,11 @@ button.etz-col-plus-right::before {
 
 .etz-col-layer.tikz-hidden {
     display: none;
+}
+
+/* 6.3.9: a boundary that does not show takes no tap and no swipe (a finger met its grips and its × unseen). */
+.etz-col-layer:not(.is-shown) > button {
+    pointer-events: none;
 }
 
 .etz-col-start,

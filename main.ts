@@ -2440,7 +2440,11 @@ class InlineChart {
         plus('right');
         this.syncPlus();
         // 6.3.1: the + and the handles show when the pointer or the focus comes to the chart: they stay whole there.
-        this.stage.addEventListener('pointerenter', () => this.fitEdges());
+        this.stage.addEventListener('pointerenter', (e) => {
+            // 6.3.9: the handles and the + are for a mouse or a pen; a finger scrolls the note (columns.css).
+            this.stage.toggleClass('etz-pointed', e.pointerType !== 'touch');
+            this.fitEdges();
+        });
         this.stage.addEventListener('focusin', () => this.fitEdges());
     }
 
@@ -2519,6 +2523,8 @@ class InlineChart {
             if (!this.onPage()) return;
             if (!this.columns) this.columns = readingColumnsFor(this.plugin.app, this.columnChart);
             this.syncPlus();
+            // 6.3.9: also before the pointer comes: a hidden + or handle past the note's edge made the note scroll sideways.
+            this.fitEdges();
             this.wrapper.toggleClass('etz-col-fit', !!this.columnSide());
             this.columns?.schedule();
             // Live Preview: the editor's column layout looks again.

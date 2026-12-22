@@ -288,6 +288,49 @@ button.etz-icon-btn.etz-inline-reset {
     margin-top: 3px;
 }
 
+/* 6.3.9, phones and tablets: a finger takes the knob within 36 px (the 16 px of a mouse were easy to miss). The knob
+   is drawn 21 px wide in the middle of that area; the track is drawn 8 px in at both ends and the slider stands 8 px
+   out, so the line keeps its place and its length. */
+.is-mobile .etz-inline-row,
+.is-mobile .etz-inline-row .etz-slider {
+    height: 36px;
+}
+
+.is-mobile .etz-inline-strip input.etz-slider-input[type='range'],
+.is-mobile .etz-formula-sliders input.etz-slider-input[type='range'] {
+    height: 36px;
+    margin: -9px -8px;
+}
+
+.is-mobile .etz-inline-strip input.etz-slider-input[type='range']::-webkit-slider-runnable-track,
+.is-mobile .etz-formula-sliders input.etz-slider-input[type='range']::-webkit-slider-runnable-track {
+    background:
+        linear-gradient(var(--interactive-accent), var(--interactive-accent)) 8px 0 / calc(10px + var(--slider-fill-ratio, 0) * (100% - 36px)) 100% no-repeat,
+        linear-gradient(var(--background-modifier-border), var(--background-modifier-border)) 8px 0 / calc(100% - 16px) 100% no-repeat;
+}
+
+.is-mobile .etz-inline-strip input.etz-slider-input[type='range']::-webkit-slider-thumb,
+.is-mobile .etz-formula-sliders input.etz-slider-input[type='range']::-webkit-slider-thumb {
+    width: 36px;
+    height: 36px;
+    margin-top: -16.5px;
+    border: 0;
+    background: radial-gradient(circle, var(--slider-thumb-background, white) 8.75px, var(--interactive-accent) 9.25px 10.25px, transparent 10.75px);
+    box-shadow: none;
+}
+
+.is-mobile button.etz-icon-btn.etz-inline-reset {
+    position: relative;
+    margin-top: 7px;
+}
+
+/* The reset icon keeps its size and takes a tap around it. */
+.is-mobile button.etz-icon-btn.etz-inline-reset::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px -8px -8px;
+}
+
 /* A PDF export or a printout shows the chart as it stands, without its sliders: they only work in the note. */
 @media print {
     .etz-inline-strip {

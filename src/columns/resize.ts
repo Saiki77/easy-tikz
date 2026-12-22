@@ -7,6 +7,8 @@
  * double-click goes back to the chart's natural width. The handles are
  * focusable: arrow keys resize in 10 px steps and write once the keys
  * pause. Their events stop here, so Live Preview never moves its cursor.
+ * They are for a mouse, a pen and the keyboard: a finger scrolls the note
+ * (6.3.9).
  */
 import { t } from '../i18n';
 import { uniqueId } from '../ui/kit';
@@ -110,7 +112,8 @@ export class ResizeHandles {
 
     private down(h: Handle, el: HTMLElement, e: PointerEvent) {
         e.stopPropagation();
-        if (e.button !== 0 || this.drag) return;
+        // 6.3.9: a finger scrolls the note: it cannot see the handles, and a swipe from an edge wrote a new size.
+        if (e.pointerType === 'touch' || e.button !== 0 || this.drag) return;
         const start = this.host.start();
         if (!start) return;
         e.preventDefault();
